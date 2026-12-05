@@ -1,0 +1,17 @@
+# build output
+build/
+*.o
+# QNX SDP, licences and images never go in the repo
+qnx800/
+.qnx/
+*.lic
+images/*.img
+# local-only hackathon drafts (never commit)
+docs/local/
+docs/devpost*
+docs/*shot-list*
+docs/*script*
+docs/*benchmark*
+docs/*polish*
+.env
+.DS_Store
