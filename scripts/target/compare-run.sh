@@ -1,12 +1,14 @@
 #!/bin/sh
 # One comparison run, the same script on QNX and on Linux:
-#   sh compare-run.sh <idle|load> <seconds> [-i] [-s]
+#   sh compare-run.sh <idle|load|mem|disk> <seconds> [-i] [-s]
 #
 # Starts the stack fresh (fake servo until the joint is wired), arms it, lets it
 # settle for 5 s, then measures a window of <seconds>:
 #   idle  nothing else running
 #   load  fault_injector load: 4 ordinary-priority memory threads plus an
 #         SD-card writer (same program, same numbers on both kernels)
+#   mem   only the 4 memory threads    disk  only the SD-card writer
+#         (to see which half of the load slows the loop)
 # Writes results/<label>-<time>.json (ulreport) next to this script.
 #
 # The label says which kernel and which mode, read from the running system:
@@ -20,7 +22,7 @@
 #   linux-std-<profile>       a non-RT Linux kernel (e.g. stock Raspberry Pi OS)
 # -s: simulated GPIO and a 50 ms watchdog timeout (containers/VMs only).
 d=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: compare-run.sh <idle|load> <seconds> [-i] [-s]"; exit 2; }
+usage() { echo "usage: compare-run.sh <idle|load|mem|disk> <seconds> [-i] [-s]"; exit 2; }
 profile=${1:-}; secs=${2:-}
 [ -n "$profile" ] && [ -n "$secs" ] || usage
 shift 2
@@ -28,7 +30,7 @@ SIM=""; ISO=0
 for a in "$@"; do
   case $a in -s) SIM=-s ;; -i) ISO=1 ;; *) usage ;; esac
 done
-case $profile in idle|load) ;; *) usage ;; esac
+case $profile in idle|load|mem|disk) ;; *) usage ;; esac
 
 if "$d"/loopctl status >/dev/null 2>&1; then
   echo "a stack is already running (on QNX: stop slm's watchdog, loopd, jointd, control_loop first)"; exit 1
@@ -70,9 +72,10 @@ sleep 5
 
 echo "== $label: ${secs} s window starts ($(uname -sr))"
 LP=""
-if [ "$profile" = load ]; then
+if [ "$profile" != idle ]; then
   AV=""; [ $ISO = 1 ] && AV="-a 3"
-  "$d"/fault_injector load "$secs" "$d" $AV $SIM & LP=$!
+  KD=""; [ "$profile" != load ] && KD="-k $profile"
+  "$d"/fault_injector load "$secs" "$d" $AV $KD $SIM & LP=$!
 fi
 sleep "$secs"
 [ -n "$LP" ] && wait $LP

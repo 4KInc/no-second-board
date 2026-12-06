@@ -7,12 +7,14 @@
  *   fault_injector thaw   <target>   SIGCONT
  *   fault_injector kill   <target>   SIGKILL
  *   fault_injector spin   <seconds>  busy threads at FIFO 55 on cores 0, 1, 2 (never the loop's core 3)
- *   fault_injector load   <seconds> [dir] [-a core]
+ *   fault_injector load   <seconds> [dir] [-a core] [-k mem|disk]
  *                                    ordinary-priority background load, the same on QNX and Linux:
  *                                    4 unpinned threads streaming through 32 MB each (cache and
  *                                    memory-bus pressure) and 1 thread writing 1 MB blocks to
  *                                    <dir> (default .) with fsync every 4 MB (SD card + interrupts).
  *                                    Unpinned on purpose: each OS places them as it is configured.
+ *                                    -k mem|disk: only the memory threads, or only the
+ *                                    disk writer (to see which part slows the loop).
  *                                    -a core: pin every load thread to the other cores instead
  *                                    (QNX's way to keep work off the loop's core; QNX 8 takes a
  *                                    runmask of one CPU, so each thread gets one core).
@@ -174,7 +176,10 @@ static void *disk_writer(void *arg)
     return NULL;
 }
 
-static int load(unsigned seconds, const char *dir, int avoid)
+enum { LOAD_ALL, LOAD_MEM, LOAD_DISK };
+static const char *const load_kind_name[] = { "memory + disk", "memory only", "disk only" };
+
+static int load(unsigned seconds, const char *dir, int avoid, int kind)
 {
     g_load_ncores = 0;
     if (avoid >= 0)
@@ -184,17 +189,26 @@ static int load(unsigned seconds, const char *dir, int avoid)
     static char path[512];
     snprintf(path, sizeof(path), "%s/sp2k-load.tmp", dir);
     pthread_t t[LOAD_THREADS + 1];
+    bool run[LOAD_THREADS + 1];
     mark();
-    for (int i = 0; i < LOAD_THREADS; i++)
-        pthread_create(&t[i], NULL, mem_thrash, (void *)(uintptr_t)i);
-    pthread_create(&t[LOAD_THREADS], NULL, disk_writer, path);
-    printf("fault_injector: load for %u s: %d memory threads x %d MB, disk writer to %s, %s\n", seconds,
-           LOAD_THREADS, LOAD_MB, path, avoid >= 0 ? "pinned off the loop's core" : "unpinned");
+    for (int i = 0; i <= LOAD_THREADS; i++) {
+        run[i] = i < LOAD_THREADS ? kind != LOAD_DISK : kind != LOAD_MEM;
+        if (run[i])
+            pthread_create(&t[i], NULL, i < LOAD_THREADS ? mem_thrash : disk_writer,
+                           i < LOAD_THREADS ? (void *)(uintptr_t)i : (void *)path);
+    }
+    printf("fault_injector: load for %u s (%s):", seconds, load_kind_name[kind]);
+    if (kind != LOAD_DISK)
+        printf(" %d memory threads x %d MB,", LOAD_THREADS, LOAD_MB);
+    if (kind != LOAD_MEM)
+        printf(" disk writer to %s,", path);
+    printf(" %s\n", avoid >= 0 ? "pinned off the loop's core" : "unpinned");
     fflush(stdout);
     sleep(seconds);
     g_load_stop = 1;
     for (int i = 0; i <= LOAD_THREADS; i++)
-        pthread_join(t[i], NULL);
+        if (run[i])
+            pthread_join(t[i], NULL);
     mark();
     printf("fault_injector: load done: %lu memory passes (%lu MB streamed), %lu MB written\n", g_mem_passes,
            g_mem_passes * LOAD_MB, g_disk_mb);
@@ -206,7 +220,7 @@ int main(int argc, char **argv)
     if (argc < 3) {
         fprintf(stderr, "usage: %s crash|freeze|thaw|kill <jointd|control_loop|watchdog|loopd|pid> [-s]\n"
                         "       %s spin <seconds> [-s]\n"
-                        "       %s load <seconds> [dir] [-a core] [-s]\n", argv[0], argv[0], argv[0]);
+                        "       %s load <seconds> [dir] [-a core] [-k mem|disk] [-s]\n", argv[0], argv[0], argv[0]);
         return 2;
     }
     bool sim = argc > 3 && strcmp(argv[argc - 1], "-s") == 0;
@@ -228,20 +242,27 @@ int main(int argc, char **argv)
         return spin((unsigned)atoi(arg));
     if (strcmp(verb, "load") == 0) {
         const char *dir = ".";
-        int avoid = -1;
+        int avoid = -1, kind = LOAD_ALL;
         for (int i = 3; i < argc; i++) {
             if (strcmp(argv[i], "-s") == 0)
                 continue;
             if (strcmp(argv[i], "-a") == 0 && i + 1 < argc)
                 avoid = atoi(argv[++i]);
-            else
+            else if (strcmp(argv[i], "-k") == 0 && i + 1 < argc) {
+                const char *k = argv[++i];
+                kind = strcmp(k, "mem") == 0 ? LOAD_MEM : strcmp(k, "disk") == 0 ? LOAD_DISK : -1;
+                if (kind < 0) {
+                    fprintf(stderr, "fault_injector: -k takes mem or disk\n");
+                    return 2;
+                }
+            } else
                 dir = argv[i];
         }
         if (avoid > 3) {
             fprintf(stderr, "fault_injector: -a takes a core 0..3\n");
             return 2;
         }
-        return load((unsigned)atoi(arg), dir, avoid);
+        return load((unsigned)atoi(arg), dir, avoid, kind);
     }
 
     fprintf(stderr, "fault_injector: unknown fault '%s'\n", verb);

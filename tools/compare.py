@@ -3,7 +3,7 @@
 
     python3 tools/compare.py [results/*.json]       markdown table on stdout
 
-Rows are grouped by profile (idle, load) and sorted QNX first. Every number is
+Rows are grouped by profile (idle, load, then the mem and disk halves of load) and sorted QNX first. Every number is
 copied from the run files; nothing is computed except the cycle rate.
 """
 import glob
@@ -35,7 +35,7 @@ def main(paths):
 
     print("| Kernel | Load | Cycles | Missed | Wake-up p50 | p99 | p99.9 | p99.99 | Window max | Whole-run max | Run file |")
     print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
-    for profile in ("idle", "load"):
+    for profile in ("idle", "load", "mem", "disk"):
         rows = [r for r in runs if r["profile"] == profile]
         rows.sort(key=lambda r: (ORDER.index(kind(r["label"], profile)) if kind(r["label"], profile) in ORDER else 99,
                                  r["_file"]))
