@@ -51,7 +51,7 @@ Same board, same source tree (a thin OS layer, `include/os.h`), same loop, same 
 |---|---|---|
 | Kernel | QNX 8.0.0 (Raspberry Pi 5 quick-start image) | Raspberry Pi's kernel tree `rpi-6.18.y` (6.18.66), `bcm2712_defconfig` plus `PREEMPT_RT=y`, `NO_HZ_FULL=y`, `RCU_NOCB_CPU=y`, `HZ_1000` ([build script](scripts/linux/build-rt-kernel.sh); the exact commit and `.config` are published with the results) |
 | CPU clock | fixed 1500 MHz (QNX does no frequency scaling) | pinned to the same fixed 1500 MHz for every run: `performance` governor, min = max = 1500000 kHz (stock Raspberry Pi OS would boost to 2400 MHz) |
-| Loop thread | `SCHED_FIFO` priority 80 (above the non-root ceiling of 63; the QNX results below were recorded at 60), pinned to core 3, memory locked | same |
+| Loop thread | `SCHED_FIFO` priority 80 (above the non-root ceiling of 63), pinned to core 3, memory locked | same |
 | Modes | `qnx`: everything else floats. `qnx-isolated`: our load pinned to cores 0-2 (QNX 8 has no boot-time core isolation without a custom boot image, so QNX's own services still float) | `linux-rt`: RT kernel as installed. `linux-rt-tuned`: core 3 given to the loop with `isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2` ([rt-tune.sh](scripts/linux/rt-tune.sh)); the interrupts core 3 still takes are counted per run. `linux-std`: the stock non-RT kernel, as a reference |
 | Load | `fault_injector load`: 4 ordinary-priority threads streaming 32 MB each plus an SD-card writer; `mem` and `disk` run each half alone | same program, same numbers |
 | Recorded per run | loop wake-up histogram (1 us buckets), missed cycles, kernel and boot line, CPU temperature, ARM clock and throttle flags at the start and end of the window | same |
@@ -60,46 +60,47 @@ Temperature, clock and throttling are read with `vcgencmd`, the firmware's own t
 
 ### Results so far: QNX 8.0
 
-60 s windows (about 30,000 cycles each) after a 5 s settle, fake servo, real RP1 GPIO. Wake-up = how late the 500 Hz loop started its cycle after the tick was due, measured by the loop itself on `CLOCK_MONOTONIC`. Worst / period = the window's worst wake-up as a share of the 2 ms cycle: the margin left before a deadline is missed.
+300 s windows (about 150,000 cycles each) after a 5 s settle, stack at priority 80 (loop) / 81 / 70 / 65, fixed 1500 MHz, no throttling in any run, fake servo, real RP1 GPIO. Wake-up = how late the 500 Hz loop started its cycle after the tick was due, measured by the loop itself on `CLOCK_MONOTONIC`. Worst / period = the window's worst wake-up as a share of the 2 ms cycle: the margin left before a deadline is missed.
 
 | Run | Background load | Missed | p50 | p99 | p99.9 | Max | Worst / period |
 |---|---|---:|---:|---:|---:|---:|---:|
-| idle | none | 0 | 4 us | 11 us | 12 us | 25 us | 1.2% |
-| disk | SD-card writer only | 0 | 4 us | 12 us | 22 us | 34 us | 1.7% |
-| mem | memory threads only | 0 | 53 us | 105 us | 147 us | 261 us | 13.1% |
-| load, run 1 | memory + disk | 0 | 52 us | 110 us | 191 us | 310 us | 15.5% |
-| load, run 2 | memory + disk | 0 | 53 us | 110 us | 169 us | 308 us | 15.4% |
-| load kept off core 3 (`qnx-isolated`) | memory + disk | 0 | 55 us | 113 us | 162 us | 259 us | 12.9% |
-| llm, run 1 (300 s, priority 80) | a language model generating on cores 0-2 | 0 | 12 us | 73 us | 108 us | 172 us | 8.6% |
-| llm, run 2 (300 s, priority 80) | a language model generating on cores 0-2 | 0 | 11 us | 72 us | 105 us | 161 us | 8.1% |
-| llm, run 3 (300 s, priority 80) | a language model generating on cores 0-2 | 0 | 11 us | 70 us | 102 us | 173 us | 8.7% |
+| idle | none | 0 | 3 us | 12 us | 14 us | 43 us | 2.1% |
+| disk | SD-card writer only | 0 | 4 us | 13 us | 24 us | 51 us | 2.5% |
+| mem | memory threads only | 0 | 52 us | 101 us | 126 us | 202 us | 10.1% |
+| load, run 1 | memory + disk | 0 | 51 us | 107 us | 141 us | 205 us | 10.2% |
+| load, run 2 | memory + disk | 0 | 51 us | 107 us | 141 us | 196 us | 9.8% |
+| load kept off core 3 (`qnx-isolated`) | memory + disk | 0 | 54 us | 108 us | 142 us | 209 us | 10.4% |
+| llm, run 1 | a language model generating on cores 0-2 | 0 | 12 us | 73 us | 108 us | 172 us | 8.6% |
+| llm, run 2 | a language model generating on cores 0-2 | 0 | 11 us | 72 us | 105 us | 161 us | 8.1% |
+| llm, run 3 | a language model generating on cores 0-2 | 0 | 11 us | 70 us | 102 us | 173 us | 8.7% |
 
-- No missed deadline in any run. Under full load the worst wake-up uses about a sixth of the 2 ms period.
+- No missed deadline in any run (about 1.35 million cycles in all). Under full load the worst wake-up uses about a tenth of the 2 ms period.
 - With a real language model (Qwen2.5-0.5B on llama.cpp, ported to QNX: [docs/llm.md](docs/llm.md)) generating text on the other three cores, the loop missed nothing in three 300 s windows.
 - The SD-card writer barely moves the loop; the memory threads cause almost all of the slowdown, and keeping them off the loop's core doesn't remove it.
-- These windows are short: the maximum rests on few samples. Longer runs, an overnight run, the Linux results and logic-analyzer timing captures are in progress.
+- The real model is a gentler load than the synthetic memory threads (worst 161-173 us against 196-209 us).
+- An 8-hour run, the Linux results and logic-analyzer timing captures are in progress. Earlier 60 s runs at the old priorities (loop at 60) are kept in `results/` and listed in [`docs/configuration.md`](docs/configuration.md); the table uses only the final configuration.
 
 Every row comes from a file in [`results/`](results/); `python3 tools/compare.py` rebuilds the table.
 
 ## Fault campaign: QNX 8.0, fake servo
 
-80 scripted faults (10 rounds of 8) while the loop runs armed, one at a time, each marked on the marker pin. A crash is `SIGSEGV`, a kill `SIGKILL`; a freeze is `SIGSTOP` held 500 ms and then ended with `SIGKILL` (nothing restarts a hung process by itself). Our own SLM instance restarts whatever died, including the AI advisor, which comes back sandboxed every time (21 of 21 starts). [`scripts/target/fault-campaign.sh`](scripts/target/fault-campaign.sh) runs it; `python3 tools/faults.py` builds this table from [`results/faults-qnx-fake-20261206-201717.json`](results/faults-qnx-fake-20261206-201717.json) (stack at priorities 65-81). An earlier 60-fault run without the advisor, at the old priorities, is in `results/faults-qnx-fake-20261206-190433.json`.
+80 scripted faults (10 rounds of 8) while the loop runs armed, one at a time, each marked on the marker pin. A crash is `SIGSEGV`, a kill `SIGKILL`; a freeze is `SIGSTOP` held 500 ms and then ended with `SIGKILL` (nothing restarts a hung process by itself). Our own SLM instance restarts whatever died, including the AI advisor, which came back sandboxed every time (20 of 20 starts, from its own reports saved in the results file). [`scripts/target/fault-campaign.sh`](scripts/target/fault-campaign.sh) runs it; `python3 tools/faults.py` builds this table from [`results/faults-qnx-fake-20261206-223156.json`](results/faults-qnx-fake-20261206-223156.json) (stack at priorities 65-81). Earlier runs are kept: `faults-qnx-fake-20261206-201717.json` (the same 80 faults, before the sandbox reports were saved) and `faults-qnx-fake-20261206-190433.json` (60 faults without the advisor, old priorities).
 
 | Fault | Injected | Loop missed deadlines | Outputs cut (trip reason) | Time to safe, ms (median / max) | Recovery, ms (median / max) | Not measured |
 |---|---:|---:|---|---:|---:|---:|
-| jointd crash | 10 | 0 | 0 of 10 | - | 3.3 / 3.6 | 0 |
-| jointd freeze | 10 | 0 | 10 of 10 (loop requested safe) | 52.6 / 53.9 | 2.1 / 2.1 | 0 |
-| i2c-dwc-rpi5 crash | 10 | 0 | 0 of 10 | - | 3.2 / 3.7 | 0 |
+| jointd crash | 10 | 0 | 0 of 10 | - | 3.7 / 4.1 | 0 |
+| jointd freeze | 10 | 0 | 10 of 10 (loop requested safe) | 53.1 / 53.9 | 2.1 / 2.1 | 0 |
+| i2c-dwc-rpi5 crash | 10 | 0 | 0 of 10 | - | 1.9 / 3.7 | 0 |
 | i2c-dwc-rpi5 freeze | 10 | 0 | 0 of 10 | - | 2.0 / 2.0 | 0 |
-| rpi_gpio crash | 10 | 0 | 0 of 10 | - | 3.2 / 3.6 | 0 |
-| control_loop kill | 10 | n/a (the loop itself was killed) | 10 of 10 (heartbeat lost) | 6.6 / 7.0 | 2.0 / 3.4 | 0 |
-| ai_advisor crash | 10 | 0 | 0 of 10 | - | 4.3 / 4.9 | 0 |
-| ai_advisor freeze | 10 | 0 | 0 of 10 | - | 4.9 / 5.1 | 0 |
+| rpi_gpio crash | 10 | 0 | 0 of 10 | - | 3.3 / 3.6 | 0 |
+| control_loop kill | 10 | n/a (the loop itself was killed) | 10 of 10 (heartbeat lost) | 6.7 / 7.1 | 3.1 / 3.7 | 0 |
+| ai_advisor crash | 10 | 0 | 0 of 10 | - | 4.7 / 5.0 | 0 |
+| ai_advisor freeze | 10 | 0 | 0 of 10 | - | 5.0 / 5.0 | 0 |
 
-- The loop missed no deadline in any of the 70 faults it survived. Killing the loop itself is caught by the watchdog, which cut the outputs within 7.0 ms every time.
+- The loop missed no deadline in any of the 70 faults it survived. Killing the loop itself is caught by the watchdog, which cut the outputs within 7.1 ms every time.
 - A frozen joint driver means the loop stops getting fresh samples; it asks for safe outputs after about 53 ms, every time. A crash of the joint driver is restarted (about 3 ms) before the samples go stale, so the outputs stay on.
 - I2C bus driver, BSP GPIO resource manager and AI advisor faults do not reach the loop: no deadline missed, outputs stay on. With the fake servo the joint driver does not use the I2C bus, so the I2C rows show isolation and restart, not how the joint recovers; the campaign is repeated on the real joint.
-- "Degraded" cycles (on time, but the newest sample slightly old) occur at about 3% of cycles with no fault at all (924 of 30,016 in `results/containment-qnx-20261206-200901.json`, baseline-1); during advisor faults the counts (2-17 per fault) are within that background rate.
+- "Degraded" cycles (on time, but the newest sample slightly old) occur at about 3% of cycles with no fault at all (4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`); across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a single fault saw up to 22.
 - Times are software timestamps on `CLOCK_MONOTONIC`, polled every 1 ms; "time to safe" is the watchdog's own trip timestamp minus the fault's. The logic-analyzer captures of the marker pin and OE are the external check (in progress).
 
 The exact configuration behind every result (kernels, clocks, priorities, the advisor's sandbox, which run used which settings) is in [`docs/configuration.md`](docs/configuration.md).

@@ -50,7 +50,7 @@ def jsonl(f):
         return [json.loads(l) for l in h if l.strip()]
 
 
-FAULTS = "faults-qnx-fake-20261206-201717.json"
+FAULTS = "faults-qnx-fake-20261206-223156.json"
 CONT_A = "containment-qnx-20261206-200901.json"
 CONT_A2 = "containment-qnx-20261206-214717.json"
 CONT_E = "containment-qnx-explainer-20261206-214038.json"
@@ -58,6 +58,11 @@ EVAL = "explainer-eval-qnx-20261206-212248.jsonl"
 BENCH = "llm-bench-qnx-20261206-205643.json"
 LLM = ["qnx-llm-20261206-204522.json", "qnx-llm-20261206-205050.json", "qnx-llm-20261206-210046.json"]
 LLM_LOAD = "a language model generating on cores 0-2"
+IDLE = "qnx-idle-20261206-215958.json"
+MEM = "qnx-mem-20261206-221035.json"
+LOAD = ["qnx-load-20261206-221553.json", "qnx-load-20261206-222112.json"]
+ISO = "qnx-isolated-load-20261206-222631.json"
+TIMING = [IDLE, "qnx-disk-20261206-220516.json", MEM] + LOAD + [ISO] + LLM
 
 # (document, claim, results file(s), text the document must contain)
 CLAIMS = []
@@ -69,18 +74,24 @@ def claim(doc, what, files, text):
 
 # --- README: QNX timing table
 for label, load_text, f in [
-    ("idle", "none", "qnx-idle-20261206-174042.json"),
-    ("disk", "SD-card writer only", "qnx-disk-20261206-180852.json"),
-    ("mem", "memory threads only", "qnx-mem-20261206-180745.json"),
-    ("load, run 1", "memory + disk", "qnx-load-20261206-174149.json"),
-    ("load, run 2", "memory + disk", "qnx-load-20261206-175403.json"),
-    ("load kept off core 3 (`qnx-isolated`)", "memory + disk", "qnx-isolated-load-20261206-175511.json"),
-] + [(f"llm, run {i + 1} (300 s, priority 80)", LLM_LOAD, f) for i, f in enumerate(LLM)]:
+    ("idle", "none", IDLE),
+    ("disk", "SD-card writer only", "qnx-disk-20261206-220516.json"),
+    ("mem", "memory threads only", MEM),
+    ("load, run 1", "memory + disk", LOAD[0]),
+    ("load, run 2", "memory + disk", LOAD[1]),
+    ("load kept off core 3 (`qnx-isolated`)", "memory + disk", ISO),
+] + [(f"llm, run {i + 1}", LLM_LOAD, f) for i, f in enumerate(LLM)]:
     claim("README.md", f"timing: {label}", f, timing_row(label, load_text, f))
-worst_load = max(load(f)["wake_us"]["max_bucket"] for f in ["qnx-load-20261206-174149.json", "qnx-load-20261206-175403.json"])
-claim("README.md", "worst wake-up under full load is about a sixth of the period",
-      ["qnx-load-20261206-174149.json", "qnx-load-20261206-175403.json"],
-      "Under full load the worst wake-up uses about a sixth of the 2 ms period" if 1 / 7 < worst_load / 2000 < 1 / 6 + 0.01 else "(no longer about a sixth)")
+worst_load = max(load(f)["wake_us"]["max_bucket"] for f in LOAD)
+claim("README.md", "worst wake-up under full load is about a tenth of the period", LOAD,
+      "Under full load the worst wake-up uses about a tenth of the 2 ms period" if 0.09 < worst_load / 2000 < 0.11 else "(no longer about a tenth)")
+total = sum(load(f)["window"]["cycles"] for f in TIMING)
+claim("README.md", "cycles in the timing table, no missed deadline", TIMING,
+      f"No missed deadline in any run (about {total / 1e6:.2f} million cycles in all)" if all(load(f)["window"]["missed"] == 0 for f in TIMING) else "(missed)")
+llm_max = [load(f)["wake_us"]["max_bucket"] for f in LLM]
+syn_max = [load(f)["wake_us"]["max_bucket"] for f in [MEM] + LOAD + [ISO]]
+claim("README.md", "model is a gentler load than the memory threads", LLM + [MEM] + LOAD + [ISO],
+      f"(worst {min(llm_max)}-{max(llm_max)} us against {min(syn_max)}-{max(syn_max)} us)" if max(llm_max) < min(syn_max) else "(not gentler)")
 claim("README.md", "llm windows: no missed cycle", LLM,
       "the loop missed nothing in three 300 s windows" if all(load(f)["window"]["missed"] == 0 for f in LLM) else "(missed)")
 
@@ -104,10 +115,17 @@ claim("README.md", "watchdog cut within the worst kill time", FAULTS,
 survived = [x for x in load(FAULTS)["faults"] if x.get("target") != "control_loop"]
 claim("README.md", "no deadline missed in the faults the loop survived", FAULTS,
       f"The loop missed no deadline in any of the {len(survived)} faults it survived" if sum(x["missed"] for x in survived) == 0 else "(missed)")
-adv = [x["degraded"] for x in load(FAULTS)["faults"] if x.get("target") == "ai_advisor"]
-claim("README.md", "degraded cycles during advisor faults", FAULTS, f"the counts ({min(adv)}-{max(adv)} per fault)")
-b1 = containment(CONT_A)["baseline-1"]["window"]
-claim("README.md", "background rate of degraded cycles", CONT_A, f"{b1['degraded']} of {b1['cycles']:,} in `results/{CONT_A}`")
+adv = [x for x in load(FAULTS)["faults"] if x.get("target") == "ai_advisor"]
+d, c = sum(x["degraded"] for x in adv), sum(x["cycles_across"] for x in adv)
+claim("README.md", "degraded cycles during advisor faults", FAULTS,
+      f"across the {len(adv)} advisor faults the rate is the same ({d} of {c:,} cycles, {100 * d / c:.1f}%), though a single fault saw up to {max(x['degraded'] for x in adv)}")
+iw = load(IDLE)["window"]
+claim("README.md", "background rate of degraded cycles", IDLE, f"({iw['degraded']:,} of {iw['cycles']:,} in `results/{IDLE}`)")
+sb = [e for e in load(FAULTS).get("advisor_log", []) if e.get("event") == "sandbox"]
+claim("README.md", "advisor sandboxed at every start in the campaign", FAULTS,
+      f"came back sandboxed every time ({sum(1 for e in sb if e['ok'])} of {len(sb)} starts")
+claim("docs/llm.md", "model gentler than the memory load, same configuration", [MEM] + LOAD + LLM,
+      f"`qnx-mem` max {load(MEM)['wake_us']['max_bucket']} us, `qnx-load` {min(load(f)['wake_us']['max_bucket'] for f in LOAD)}-{max(load(f)['wake_us']['max_bucket'] for f in LOAD)} us, against {min(llm_max)}-{max(llm_max)} us here")
 
 # --- docs/llm.md: token rate, explainer evaluation, explainer containment
 bench = load(BENCH)
@@ -146,9 +164,6 @@ claim("docs/llm.md", "advisor containment re-run", CONT_A2,
 UNBACKED = [
     ("README.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
      "commit 1152a06 message only; the runs were not kept"),
-    ("README.md", "the advisor came back sandboxed every time (21 of 21 starts)",
-     "commit 4c69f6c message, counted from the advisor's log on the Pi, which was not kept; "
-     "fault-campaign.sh now saves those log lines in its results file"),
 ]
 
 

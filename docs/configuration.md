@@ -126,6 +126,8 @@ All on QNX 8.0.0 (`2026/06/05-16:21:14EDT`), Pi 5, fixed 1500 MHz, fake servo (n
 | `advisor-demo-qnx-20261206-195614.log` | advisor end to end on fake faults | 60 / 61 / 30 / 25 | | not applicable |
 | `containment-qnx-20261206-200901.json` | advisor containment, six windows | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window; no clock or temperature |
 | `faults-qnx-fake-20261206-201717.json` | fault campaign, 80 faults with the advisor under SLM | 80 / 81 / 70 / 65 | per fault | not applicable |
+| `qnx-idle-20261206-215958.json`, `qnx-disk-20261206-220516.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json` | final timing runs (the README table) | 80 / 81 / 70 / 65 | 300 s | clock, temperature, throttle and preflight: yes |
+| `faults-qnx-fake-20261206-223156.json` | fault campaign, 80 faults (the README table), with the advisor's sandbox reports | 80 / 81 / 70 / 65 | per fault | not applicable |
 | `pi-trace-qnx-20261206-142443.md` (+ `.kev.gz`) | kernel trace, priority inheritance through loopd | 80 / 81 / 70 / 65 | 3 s | not applicable (file name in the Mac's local time) |
 | `qnx-llm-20261206-204522.json`, `-205050.json`, `-210046.json` (+ `.llm.log`) | timing with the language model generating on cores 0-2 ([llm.md](llm.md)) | 80 / 81 / 70 / 65 | 300 s | clock, temperature, throttle: yes; preflight stored only in `-210046` (passed in all three) |
 | `llm-bench-qnx-20261206-205643.json` | the model's token rate | not relevant | | not applicable |

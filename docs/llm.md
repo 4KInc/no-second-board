@@ -47,7 +47,7 @@ It runs at an ordinary priority (QNX: 10, round robin), below every real-time th
 | [`qnx-llm-20261206-210046.json`](../results/qnx-llm-20261206-210046.json) | 150,075 | 0 | 0 | 11 us | 70 us | 102 us | 173 us | 8.7% | 54 -> 68 C, no throttling |
 
 - 0 missed deadlines and 0 trips in all three. The worst wake-up (161-173 us) used under 9% of the 2 ms period.
-- The model is a gentler load on the loop than the synthetic memory load (`qnx-mem`: max 261 us, `qnx-load`: 308-310 us, both 60 s windows at the old priorities, so not a like-for-like comparison).
+- The model is a gentler load on the loop than the synthetic memory load, measured in the same configuration (300 s, priority 80): `qnx-mem` max 202 us, `qnx-load` 196-205 us, against 161-173 us here.
 - The first two runs' preflight reports were not stored in the file (a `compare-run.sh` bug, fixed before the third run); preflight did run and pass, because `compare-run.sh` writes no results file otherwise. The third run stores it: loop `SCHED_FIFO` 80, runmask core 3.
 - Not yet run: the same profile on tuned PREEMPT_RT, and a soak.
 

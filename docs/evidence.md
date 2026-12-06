@@ -14,50 +14,55 @@ The README's evidence table still has placeholders for the final runs (QNX at th
 | README row | Measured so far (QNX 8.0, fake servo) | File | Rebuild with | Still to come |
 |---|---|---|---|---|
 | Timing: the AI crashes, hangs or spins | 6 windows of 60 s (crash, freeze, runaway at FIFO 63 on core 3, probe): 0 missed, 0 trips, p99 12 us in every window, same as without a fault | `containment-qnx-20261206-214717.json` | `python3 tools/containment.py <file>` | Linux run |
-| Timing: the drivers crash or hang | 80 faults (jointd, I2C bus driver, GPIO manager, the loop itself, the advisor): 0 missed in the 70 the loop survived | `faults-qnx-fake-20261206-201717.json` | `python3 tools/faults.py <file>` | real joint; Linux (the parts that apply) |
+| Timing: the drivers crash or hang | 80 faults (jointd, I2C bus driver, GPIO manager, the loop itself, the advisor): 0 missed in the 70 the loop survived; the advisor came back sandboxed at all 20 of its restarts | `faults-qnx-fake-20261206-223156.json` | `python3 tools/faults.py <file>` | real joint; Linux (the parts that apply) |
 | Timing, seen from outside the OS | not yet | | | logic-analyzer captures (E2) |
 | Memory: writes to shared memory, hardware registers | 13 of 16 attempts refused, each with its exact error (shared memory and its mapping `EACCES`, RP1 registers `EPERM`, FIFO above 63 `EPERM`, fork `EPERM`, kill the loop `EPERM`, service names `EINVAL`, 256 MB `ENOMEM`). The other 3 succeed by design: FIFO 62 and 63 (the non-root ceiling, below the stack) and moving onto core 3, which QNX's abilities cannot forbid; the runaway window shows what that costs the loop: nothing measurable | same containment file, `probe` event | `python3 tools/containment.py <file>` | Linux run |
 | Information: bad or too many commands | 28 of 28 node-access checks and 8 of 8 command-limit checks as specified; 30 requests in a burst, 3 accepted, 27 `EAGAIN` | `access-qnx-20261206-193332.json` | the file (`mismatches: 0`) | |
 | Information: the language model explainer | 0 missed, 0 trips in 6 windows with the model answering; `HOLD` refused with `EACCES` | `containment-qnx-explainer-20261206-214038.json` | `python3 tools/containment.py <file>` | Linux run |
 | Information: loopd's priority while serving the AI | loopd ran at 20 for the advisor (its own priority), at 50 for a priority-50 client; a `HOLD` took 66 us send to reply | `pi-trace-qnx-20261206-142443.md` (+ `.kev.gz`, the raw trace) | `scripts/pi-trace.sh` | |
-| The loop itself fails | the watchdog cut the outputs 10 of 10 times, within 7.0 ms (median 6.6) | `faults-qnx-fake-20261206-201717.json`, `control_loop kill` | `python3 tools/faults.py <file>` | logic-analyzer check of OE |
+| The loop itself fails | the watchdog cut the outputs 10 of 10 times, within 7.1 ms (median 6.7) | `faults-qnx-fake-20261206-223156.json`, `control_loop kill` | `python3 tools/faults.py <file>` | logic-analyzer check of OE |
 
 ## Stated without a results file
 
-Two statements rest on a measurement whose output was not kept. They are true to the record in the commit messages, but nothing in `results/` lets you check them:
+One statement rests on a measurement whose output was not kept. It is true to the record in the commit message, but nothing in `results/` lets you check it:
 
 | Statement | Recorded in | Fix |
 |---|---|---|
 | Reading `vcgencmd` during the window raised QNX's idle worst wake-up from 24-29 us to 50-53 us | commit `1152a06` message | none planned: the harness no longer reads during the window, which is the point of the statement |
-| The advisor came back sandboxed every time in the fault campaign (21 of 21 starts) | commit `4c69f6c` message, counted from the advisor's log on the Pi, since overwritten | `fault-campaign.sh` now saves the advisor's sandbox reports in its results file and `tools/faults.py` counts them; the next campaign run backs it |
+
+The fault campaign's "sandboxed at every start" is now backed: since E3 the campaign saves the advisor's own sandbox reports in its results file (20 of 20 in `faults-qnx-fake-20261206-223156.json`).
 
 ## Every checked claim
 
 | Document | Claim | Results file | Checked text |
 |---|---|---|---|
-| README.md | timing: idle | `qnx-idle-20261206-174042.json` | `idle / none / 0 / 4 us / 11 us / 12 us / 25 us / 1.2%` |
-| README.md | timing: disk | `qnx-disk-20261206-180852.json` | `disk / SD-card writer only / 0 / 4 us / 12 us / 22 us / 34 us / 1.7%` |
-| README.md | timing: mem | `qnx-mem-20261206-180745.json` | `mem / memory threads only / 0 / 53 us / 105 us / 147 us / 261 us / 13.1%` |
-| README.md | timing: load, run 1 | `qnx-load-20261206-174149.json` | `load, run 1 / memory + disk / 0 / 52 us / 110 us / 191 us / 310 us / 15.5%` |
-| README.md | timing: load, run 2 | `qnx-load-20261206-175403.json` | `load, run 2 / memory + disk / 0 / 53 us / 110 us / 169 us / 308 us / 15.4%` |
-| README.md | timing: load kept off core 3 (`qnx-isolated`) | `qnx-isolated-load-20261206-175511.json` | `load kept off core 3 (`qnx-isolated`) / memory + disk / 0 / 55 us / 113 us / 162 us / 259 ` |
-| README.md | timing: llm, run 1 (300 s, priority 80) | `qnx-llm-20261206-204522.json` | `llm, run 1 (300 s, priority 80) / a language model generating on cores 0-2 / 0 / 12 us / 7` |
-| README.md | timing: llm, run 2 (300 s, priority 80) | `qnx-llm-20261206-205050.json` | `llm, run 2 (300 s, priority 80) / a language model generating on cores 0-2 / 0 / 11 us / 7` |
-| README.md | timing: llm, run 3 (300 s, priority 80) | `qnx-llm-20261206-210046.json` | `llm, run 3 (300 s, priority 80) / a language model generating on cores 0-2 / 0 / 11 us / 7` |
-| README.md | worst wake-up under full load is about a sixth of the period | `qnx-load-20261206-174149.json`, `qnx-load-20261206-175403.json` | `Under full load the worst wake-up uses about a sixth of the 2 ms period` |
+| README.md | timing: idle | `qnx-idle-20261206-215958.json` | `idle / none / 0 / 3 us / 12 us / 14 us / 43 us / 2.1%` |
+| README.md | timing: disk | `qnx-disk-20261206-220516.json` | `disk / SD-card writer only / 0 / 4 us / 13 us / 24 us / 51 us / 2.5%` |
+| README.md | timing: mem | `qnx-mem-20261206-221035.json` | `mem / memory threads only / 0 / 52 us / 101 us / 126 us / 202 us / 10.1%` |
+| README.md | timing: load, run 1 | `qnx-load-20261206-221553.json` | `load, run 1 / memory + disk / 0 / 51 us / 107 us / 141 us / 205 us / 10.2%` |
+| README.md | timing: load, run 2 | `qnx-load-20261206-222112.json` | `load, run 2 / memory + disk / 0 / 51 us / 107 us / 141 us / 196 us / 9.8%` |
+| README.md | timing: load kept off core 3 (`qnx-isolated`) | `qnx-isolated-load-20261206-222631.json` | `load kept off core 3 (`qnx-isolated`) / memory + disk / 0 / 54 us / 108 us / 142 us / 209 ` |
+| README.md | timing: llm, run 1 | `qnx-llm-20261206-204522.json` | `llm, run 1 / a language model generating on cores 0-2 / 0 / 12 us / 73 us / 108 us / 172 u` |
+| README.md | timing: llm, run 2 | `qnx-llm-20261206-205050.json` | `llm, run 2 / a language model generating on cores 0-2 / 0 / 11 us / 72 us / 105 us / 161 u` |
+| README.md | timing: llm, run 3 | `qnx-llm-20261206-210046.json` | `llm, run 3 / a language model generating on cores 0-2 / 0 / 11 us / 70 us / 102 us / 173 u` |
+| README.md | worst wake-up under full load is about a tenth of the period | `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json` | `Under full load the worst wake-up uses about a tenth of the 2 ms period` |
+| README.md | cycles in the timing table, no missed deadline | `qnx-idle-20261206-215958.json`, `qnx-disk-20261206-220516.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `No missed deadline in any run (about 1.35 million cycles in all)` |
+| README.md | model is a gentler load than the memory threads | `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json` | `(worst 161-173 us against 196-209 us)` |
 | README.md | llm windows: no missed cycle | `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `the loop missed nothing in three 300 s windows` |
-| README.md | fault: jointd crash | `faults-qnx-fake-20261206-201717.json` | `jointd crash / 10 / 0 / 0 of 10 / - / 3.3 / 3.6 / 0` |
-| README.md | fault: jointd freeze | `faults-qnx-fake-20261206-201717.json` | `jointd freeze / 10 / 0 / 10 of 10 (loop requested safe) / 52.6 / 53.9 / 2.1 / 2.1 / 0` |
-| README.md | fault: i2c-dwc-rpi5 crash | `faults-qnx-fake-20261206-201717.json` | `i2c-dwc-rpi5 crash / 10 / 0 / 0 of 10 / - / 3.2 / 3.7 / 0` |
-| README.md | fault: i2c-dwc-rpi5 freeze | `faults-qnx-fake-20261206-201717.json` | `i2c-dwc-rpi5 freeze / 10 / 0 / 0 of 10 / - / 2.0 / 2.0 / 0` |
-| README.md | fault: rpi_gpio crash | `faults-qnx-fake-20261206-201717.json` | `rpi_gpio crash / 10 / 0 / 0 of 10 / - / 3.2 / 3.6 / 0` |
-| README.md | fault: ai_advisor crash | `faults-qnx-fake-20261206-201717.json` | `ai_advisor crash / 10 / 0 / 0 of 10 / - / 4.3 / 4.9 / 0` |
-| README.md | fault: ai_advisor freeze | `faults-qnx-fake-20261206-201717.json` | `ai_advisor freeze / 10 / 0 / 0 of 10 / - / 4.9 / 5.1 / 0` |
-| README.md | fault: control_loop kill | `faults-qnx-fake-20261206-201717.json` | `control_loop kill / 10 / n/a (the loop itself was killed) / 10 of 10 (heartbeat lost) / 6.` |
-| README.md | watchdog cut within the worst kill time | `faults-qnx-fake-20261206-201717.json` | `cut the outputs within 7.0 ms every time` |
-| README.md | no deadline missed in the faults the loop survived | `faults-qnx-fake-20261206-201717.json` | `The loop missed no deadline in any of the 70 faults it survived` |
-| README.md | degraded cycles during advisor faults | `faults-qnx-fake-20261206-201717.json` | `the counts (2-17 per fault)` |
-| README.md | background rate of degraded cycles | `containment-qnx-20261206-200901.json` | `924 of 30,016 in `results/containment-qnx-20261206-200901.json`` |
+| README.md | fault: jointd crash | `faults-qnx-fake-20261206-223156.json` | `jointd crash / 10 / 0 / 0 of 10 / - / 3.7 / 4.1 / 0` |
+| README.md | fault: jointd freeze | `faults-qnx-fake-20261206-223156.json` | `jointd freeze / 10 / 0 / 10 of 10 (loop requested safe) / 53.1 / 53.9 / 2.1 / 2.1 / 0` |
+| README.md | fault: i2c-dwc-rpi5 crash | `faults-qnx-fake-20261206-223156.json` | `i2c-dwc-rpi5 crash / 10 / 0 / 0 of 10 / - / 1.9 / 3.7 / 0` |
+| README.md | fault: i2c-dwc-rpi5 freeze | `faults-qnx-fake-20261206-223156.json` | `i2c-dwc-rpi5 freeze / 10 / 0 / 0 of 10 / - / 2.0 / 2.0 / 0` |
+| README.md | fault: rpi_gpio crash | `faults-qnx-fake-20261206-223156.json` | `rpi_gpio crash / 10 / 0 / 0 of 10 / - / 3.3 / 3.6 / 0` |
+| README.md | fault: ai_advisor crash | `faults-qnx-fake-20261206-223156.json` | `ai_advisor crash / 10 / 0 / 0 of 10 / - / 4.7 / 5.0 / 0` |
+| README.md | fault: ai_advisor freeze | `faults-qnx-fake-20261206-223156.json` | `ai_advisor freeze / 10 / 0 / 0 of 10 / - / 5.0 / 5.0 / 0` |
+| README.md | fault: control_loop kill | `faults-qnx-fake-20261206-223156.json` | `control_loop kill / 10 / n/a (the loop itself was killed) / 10 of 10 (heartbeat lost) / 6.` |
+| README.md | watchdog cut within the worst kill time | `faults-qnx-fake-20261206-223156.json` | `cut the outputs within 7.1 ms every time` |
+| README.md | no deadline missed in the faults the loop survived | `faults-qnx-fake-20261206-223156.json` | `The loop missed no deadline in any of the 70 faults it survived` |
+| README.md | degraded cycles during advisor faults | `faults-qnx-fake-20261206-223156.json` | `across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a si` |
+| README.md | background rate of degraded cycles | `qnx-idle-20261206-215958.json` | `(4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`)` |
+| README.md | advisor sandboxed at every start in the campaign | `faults-qnx-fake-20261206-223156.json` | `came back sandboxed every time (20 of 20 starts` |
+| docs/llm.md | model gentler than the memory load, same configuration | `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | ``qnx-mem` max 202 us, `qnx-load` 196-205 us, against 161-173 us here` |
 | docs/llm.md | token rate: prompt, depth 0 | `llm-bench-qnx-20261206-205643.json` | `42.56` |
 | docs/llm.md | token rate: generation, depth 0 | `llm-bench-qnx-20261206-205643.json` | `20.16` |
 | docs/llm.md | token rate: prompt, depth 4096 | `llm-bench-qnx-20261206-205643.json` | `21.73` |
