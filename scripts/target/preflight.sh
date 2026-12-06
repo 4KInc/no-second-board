@@ -6,8 +6,9 @@
 #   sh preflight.sh <control_loop pid> <label> [-s]
 # Line format: "ok <check>: <detail>", "FAIL <check>: <detail>", "info <check>: <detail>".
 #
-# Every run:      the loop thread's policy (SCHED_FIFO), priority, CPU affinity
-#                 (core 3) and locked memory, as the kernel reports them.
+# Every run:      the loop thread's policy (SCHED_FIFO), priority (above 63,
+#                 out of reach of non-root processes; see include/ul_rt.h), CPU
+#                 affinity (core 3) and locked memory, as the kernel reports them.
 # linux-*-tuned:  the boot line has isolcpus (with 3), nohz_full=3, rcu_nocbs=3,
 #                 irqaffinity=0-2; the kernel reports core 3 isolated and
 #                 tickless; every interrupt that can be moved is off core 3
@@ -29,7 +30,7 @@ Linux)
   # fields after the ")" of comm: policy is field 41, rt_priority 40 (man 5 proc)
   pol=$(echo "$st" | sed 's/.*) //' | awk '{ print $39 }')
   prio=$(echo "$st" | sed 's/.*) //' | awk '{ print $38 }')
-  [ "$pol" = 1 ] && ok loop-policy "SCHED_FIFO priority $prio" || fail loop-policy "policy $pol (1 = SCHED_FIFO), priority $prio"
+  [ "$pol" = 1 ] && [ "$prio" -gt 63 ] && ok loop-policy "SCHED_FIFO priority $prio" || fail loop-policy "policy $pol (1 = SCHED_FIFO), priority $prio (want > 63)"
   aff=$(awk '/^Cpus_allowed_list/ { print $2 }' /proc/$pid/status)
   [ "$aff" = 3 ] && ok loop-affinity "core $aff" || fail loop-affinity "cores $aff, expected 3"
   lck=$(awk '/^VmLck/ { print $2 }' /proc/$pid/status)
@@ -71,7 +72,11 @@ Linux)
 QNX)
   # pidin's prio column: number + policy letter (f = FIFO, r = round robin, o = other, s = sporadic)
   pr=$(pidin -p $pid -F "%a %b %p" 2>/dev/null | awk 'NR > 1 { print $3; exit }')
-  case $pr in *f) ok loop-policy "SCHED_FIFO priority ${pr%f}" ;; *) fail loop-policy "pidin prio '$pr' (want ...f)" ;; esac
+  case $pr in
+    *f) if [ "${pr%f}" -gt 63 ]; then ok loop-policy "SCHED_FIFO priority ${pr%f}"
+        else fail loop-policy "SCHED_FIFO priority ${pr%f}: within reach of non-root processes (<= 63)"; fi ;;
+    *) fail loop-policy "pidin prio '$pr' (want ...f)" ;;
+  esac
   rm=$(pidin -p $pid -F "%i" 2>/dev/null | awk '/Runmask/ { print $3; exit }')
   [ "$rm" = 0x00000008 ] && ok loop-affinity "runmask $rm (core 3)" || fail loop-affinity "runmask '$rm', expected 0x00000008"
   info loop-mlock "mlockall returned success in control_loop (QNX has no per-process locked-memory counter we can read)" ;;

@@ -2,7 +2,7 @@
 # Soak run on the Pi as root: the stack with the fake servo, armed, then CPU
 # load at FIFO 55 on cores 0, 1 and 2 (the loop owns core 3). Counters every 30 s.
 #   sh soak.sh [minutes-before] [minutes-of-load] [minutes-after]   default 2 5 3
-# Under load jointd (FIFO 30, core 1) is starved by the spinner on its core, so
+# Under load jointd (FIFO 70, core 1) is starved by the spinner on its core, so
 # samples go stale and the outputs latch safe: expected. The number that matters
 # is "missed": the loop's own deadlines.
 . "$(dirname "$0")/common.sh"

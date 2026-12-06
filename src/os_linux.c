@@ -225,3 +225,157 @@ int os_loopd_call(const char *node, const char *write_text, char *out, size_t si
         snprintf(out, size, "%s", rest);
     return (int)e;
 }
+
+/* ---- sandbox ---- */
+
+#include <grp.h>
+#include <stdarg.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+
+#define SANDBOX_CGROUP "/sys/fs/cgroup/sp2k-advisor"
+
+static void rep(char **p, size_t *left, const char *fmt, ...)
+{
+    if (*left < 2)
+        return;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(*p, *left, fmt, ap);
+    va_end(ap);
+    if (n < 0)
+        return;
+    if ((size_t)n >= *left)
+        n = (int)*left - 1;
+    *p += n;
+    *left -= (size_t)n;
+}
+
+static int write_file(const char *path, const char *text)
+{
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd == -1)
+        return errno;
+    ssize_t n = write(fd, text, strlen(text));
+    int e = n < 0 ? errno : 0;
+    close(fd);
+    return e;
+}
+
+int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
+{
+    char *p = report;
+    size_t left = size;
+    int first_err = 0;
+#define FAILED(what, e) do { rep(&p, &left, "FAIL %s: %s\n", what, strerror(e)); if (!first_err) first_err = e; } while (0)
+    if (size)
+        report[0] = '\0';
+
+    if (os_set_affinity(sb->cpu_mask) == 0)
+        rep(&p, &left, "ok cores: affinity mask 0x%x\n", sb->cpu_mask);
+    else
+        FAILED("cores", errno);
+
+    /* CPU budget: a cgroup v2 group of its own with cpu.max */
+    char buf[64];
+    int e = 0;
+    if (mkdir(SANDBOX_CGROUP, 0755) != 0 && errno != EEXIST)
+        e = errno;
+    if (!e && access(SANDBOX_CGROUP "/cpu.max", W_OK) != 0)
+        write_file("/sys/fs/cgroup/cgroup.subtree_control", "+cpu"); /* enable the cpu controller below the root */
+    snprintf(buf, sizeof(buf), "%llu %llu\n", (unsigned long long)(sb->budget_ns / 1000),
+             (unsigned long long)(sb->period_ns / 1000));
+    if (!e)
+        e = write_file(SANDBOX_CGROUP "/cpu.max", buf);
+    if (!e) {
+        snprintf(buf, sizeof(buf), "%d\n", (int)getpid());
+        e = write_file(SANDBOX_CGROUP "/cgroup.procs", buf);
+    }
+    if (!e)
+        rep(&p, &left, "ok cpu-budget: cgroup v2 %s cpu.max %llu us per %llu us\n", SANDBOX_CGROUP,
+            (unsigned long long)(sb->budget_ns / 1000), (unsigned long long)(sb->period_ns / 1000));
+    else
+        FAILED("cpu-budget", e);
+    /* cores, enforced: the cgroup's cpuset, which the process cannot widen */
+    char cpus[32] = "";
+    for (unsigned c = 0; c < 32; c++)
+        if (sb->cpu_mask & (1u << c)) {
+            size_t n = strlen(cpus);
+            snprintf(cpus + n, sizeof(cpus) - n, "%s%u", n ? "," : "", c);
+        }
+    strcat(cpus, "\n");
+    if (access(SANDBOX_CGROUP "/cpuset.cpus", W_OK) != 0)
+        write_file("/sys/fs/cgroup/cgroup.subtree_control", "+cpuset");
+    e = write_file(SANDBOX_CGROUP "/cpuset.cpus", cpus);
+    if (!e)
+        rep(&p, &left, "ok cores-enforced: cgroup cpuset.cpus %.*s\n", (int)strcspn(cpus, "\n"), cpus);
+    else
+        FAILED("cores-enforced", e);
+    if (setpriority(PRIO_PROCESS, 0, 10) == 0)
+        rep(&p, &left, "ok scheduling: SCHED_OTHER nice 10 (no real-time priority)\n");
+    else
+        FAILED("scheduling", errno);
+
+    struct rlimit rl = { (rlim_t)sb->mem_bytes, (rlim_t)sb->mem_bytes };
+    if (setrlimit(RLIMIT_AS, &rl) == 0)
+        rep(&p, &left, "ok memory: RLIMIT_AS %llu MB\n", (unsigned long long)(sb->mem_bytes >> 20));
+    else
+        FAILED("memory", errno);
+    struct rlimit np = { 0, 0 };
+    if (setrlimit(RLIMIT_NPROC, &np) == 0)
+        rep(&p, &left, "ok processes: RLIMIT_NPROC 0 (no fork)\n");
+    else
+        FAILED("processes", errno);
+
+    int dropped = 0;
+    for (int cap = 0; cap < 64; cap++) {
+        if (prctl(PR_CAPBSET_DROP, cap, 0, 0, 0) == 0)
+            dropped++;
+        else if (errno == EINVAL)
+            break;
+    }
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0)
+        rep(&p, &left, "ok privileges: capability bounding set emptied (%d dropped), no_new_privs\n", dropped);
+    else
+        FAILED("privileges", errno);
+
+    gid_t g = (gid_t)sb->gid;
+    if (setgroups(1, &g) == 0 && setgid(g) == 0 && setuid((uid_t)sb->uid) == 0)
+        rep(&p, &left, "ok identity: uid %u gid %u, groups { %u }\n", sb->uid, sb->gid, sb->gid);
+    else
+        FAILED("identity", errno);
+
+    /* check: no effective capability left */
+    FILE *f = fopen("/proc/self/status", "r");
+    char line[128];
+    while (f && fgets(line, sizeof(line), f))
+        if (strncmp(line, "CapEff:", 7) == 0) {
+            line[strcspn(line, "\n")] = '\0';
+            unsigned long long cap = strtoull(line + 7, NULL, 16);
+            if (cap == 0)
+                rep(&p, &left, "ok capabilities: CapEff 0\n");
+            else
+                FAILED("capabilities", EPERM);
+        }
+    if (f)
+        fclose(f);
+    rep(&p, &left, "info seccomp: not used\n");
+#undef FAILED
+    return first_err;
+}
+
+int os_probe_claim_name(const char *name)
+{
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd == -1)
+        return errno;
+    struct sockaddr_un a;
+    memset(&a, 0, sizeof(a));
+    a.sun_family = AF_UNIX;
+    int n = snprintf(a.sun_path + 1, sizeof(a.sun_path) - 1, "sp2k/%s", name);
+    socklen_t alen = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + (size_t)n);
+    int e = bind(fd, (struct sockaddr *)&a, alen) == 0 ? 0 : errno;
+    close(fd);
+    return e;
+}

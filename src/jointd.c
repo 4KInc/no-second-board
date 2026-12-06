@@ -77,7 +77,7 @@ static void fake_poll_fault(struct fake_servo *f)
 int main(int argc, char **argv)
 {
     bool fake = false;
-    int prio = 30;
+    int prio = UL_PRIO_JOINTD;
     unsigned core = 1;
     unsigned torn_after = 0;
     int opt;

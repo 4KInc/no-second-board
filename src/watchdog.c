@@ -55,7 +55,7 @@ static const char *trip_name(unsigned t)
 int main(int argc, char **argv)
 {
     unsigned core = 2;
-    int prio = 61;
+    int prio = UL_PRIO_WATCHDOG;
     bool sim_gpio = false, verbose = false;
     uint64_t hb_timeout_ns = HB_TIMEOUT_NS;
     int opt;

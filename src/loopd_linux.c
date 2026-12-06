@@ -89,7 +89,7 @@ static void serve(int fd)
 int main(int argc, char **argv)
 {
     unsigned core = 0;
-    int prio = 25;
+    int prio = UL_PRIO_LOOPD;
     int opt;
     while ((opt = getopt(argc, argv, "c:p:h")) != -1) {
         switch (opt) {

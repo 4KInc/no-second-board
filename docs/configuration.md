@@ -38,11 +38,14 @@ One Raspberry Pi 5, 8 GB (4 x Cortex-A76), powered by the CanaKit supply. The sa
 
 | Process | Core | Scheduling | Memory |
 |---|---|---|---|
-| `control_loop` (500 Hz) | 3 | `SCHED_FIFO` 60 | locked (`mlockall`) |
-| `watchdog` | 2 | `SCHED_FIFO` 61 | locked |
-| `jointd` | 1 | `SCHED_FIFO` 30 | |
-| `loopd` | 0 | `SCHED_FIFO` 25 | |
+| `control_loop` (500 Hz) | 3 | `SCHED_FIFO` 80 | locked (`mlockall`) |
+| `watchdog` | 2 | `SCHED_FIFO` 81 | locked |
+| `jointd` | 1 | `SCHED_FIFO` 70 | |
+| `loopd` | 0 | `SCHED_FIFO` 65 | |
+| `ai_advisor` | QNX: 0; Linux: 0-2 | sandboxed, see below | |
 | background load (`fault_injector load`) | not pinned (`qnx-isolated`: cores 0-2) | ordinary priority | |
+
+The stack runs above priority 63 on purpose ([`include/ul_rt.h`](../include/ul_rt.h)): on this QNX image a non-root process may use any priority up to 63 (measured from inside the advisor's sandbox: `SCHED_FIFO` 62 and 63 accepted, 64 and 65 refused with `EPERM`), so only priorities above 63 are out of every non-root process's reach. The QNX timing results committed before this change (`results/qnx-*-20261206-17*.json`, `-18*.json`) were recorded with the loop at 60, watchdog 61, jointd 30, loopd 25; the final runs use the priorities above.
 
 Each side uses its own natural timing primitive: a timer pulse on a private channel on QNX, `clock_nanosleep(TIMER_ABSTIME)` on Linux (see [`include/os.h`](../include/os.h)).
 
@@ -72,3 +75,19 @@ loopd is the only way in, with one access table for both kernels ([`include/loop
 | `advise` | 0660 root:sp2k-advise | root and the advisor group: `HOLD`, or `BACKOFF <deg>` within 5 deg of the HOLD point, at most 3 at once and 10 per second |
 
 Groups: `sp2k-op` (gid 5201) and `sp2k-advise` (gid 5202), created by [`advise-groups.sh`](../scripts/target/advise-groups.sh); the advisor runs as uid 5210. [`access-test.sh`](../scripts/target/access-test.sh) tries every operation as root, an operator, the advisor and an unrelated user and records the exact error each gets (`results/access-*.json`).
+
+## The AI advisor's sandbox
+
+`ai_advisor -Z` calls `os_sandbox_self()` ([`include/os.h`](../include/os.h)) as root before it does anything else; each kernel uses its own mechanisms. Only the protections that differ between the kernels, and how each is enforced, are listed; "measured" means from [`containment-test.sh`](../scripts/target/containment-test.sh)'s probe, run inside the sandbox.
+
+| Protection | QNX 8.0 (measured: `results/containment-qnx-20261206-200901.json`) | Linux (implemented, not yet run) |
+|---|---|---|
+| CPU budget | `SCHED_SPORADIC`: priority 20 for 2 ms per 20 ms, then 5. **Not a boundary against a hostile advisor**: it may change its own policy (measured: it switched itself to `SCHED_FIFO` 63). What holds is the priority ceiling below | cgroup v2 `cpu.max` 2 ms per 20 ms on its own cgroup, which it cannot leave without privileges; `SCHED_OTHER` nice 10 |
+| Real-time priority | non-root ceiling 63 (procnto default; `-P` in a custom boot image would lower it); the stack runs at 65-81, out of reach | unprivileged processes get no real-time priority (`RLIMIT_RTPRIO` 0, no capabilities) |
+| Cores | runmask on core 0, but the advisor can move itself (measured: onto the loop's core 3; the loop at 80 preempts it) | cgroup `cpuset.cpus` 0-2, which it cannot widen |
+| Physical memory, registers | `PROCMGR_AID_MEM_PHYS` (and `IO`, `INTERRUPT`, ...) denied and locked: RP1 mapping `EPERM` | no capabilities; `/dev/mem` root-only, `/dev/gpiomem0` group `gpio` |
+| New processes | `PROCMGR_AID_FORK` / `SPAWN` denied: `fork` `EPERM` | `RLIMIT_NPROC` 0 |
+| Service names | `PROCMGR_AID_PATHSPACE` denied: `name_attach` refused (`EINVAL`), so it cannot register a name or impersonate a service | abstract Unix socket names have no access control: it can bind any free `sp2k/...` name (only a name already held is refused) |
+
+The same on both, by file permissions and uid: the shared memory is root-owned 0644 (opening it for writing `EACCES`; making its own read-only mapping writable `EACCES`), loopd's raw setpoint and arm nodes refuse it (`EACCES`), it cannot signal the stack (`kill` `EPERM`), and `RLIMIT_AS` 64 MB stops a large allocation (`ENOMEM`).
+

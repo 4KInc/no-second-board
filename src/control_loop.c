@@ -39,7 +39,7 @@ static void usage(const char *argv0)
     fprintf(stderr,
             "usage: %s [-c core] [-p prio] [-s] [-n]\n"
             "  -c core  CPU to run on alone (default 3)\n"
-            "  -p prio  SCHED_FIFO priority (default 60)\n"
+            "  -p prio  SCHED_FIFO priority (default 80, UL_PRIO_LOOP)\n"
             "  -s       simulate GPIO (no RP1, e.g. under QEMU)\n"
             "  -n       no watchdog heartbeat (testing only)\n",
             argv0);
@@ -54,7 +54,7 @@ static void stat_max(_Atomic uint64_t *m, uint64_t v)
 int main(int argc, char **argv)
 {
     unsigned core = 3;
-    int prio = 60;
+    int prio = UL_PRIO_LOOP;
     bool sim_gpio = false, no_hb = false;
     int opt;
     while ((opt = getopt(argc, argv, "c:p:snh")) != -1) {

@@ -9,7 +9,13 @@
 #include <sys/dispatch.h>
 #include <sys/iomsg.h>
 #include <sys/mman.h>
+#include <grp.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdarg.h>
 #include <sys/neutrino.h>
+#include <sys/procmgr.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #define PULSE_TICK (_PULSE_CODE_MINAVAIL + 1)
@@ -25,9 +31,11 @@ int os_tick_start(struct os_tick *t, uint64_t first_ns, uint64_t period_ns, int 
 {
     memset(t, 0, sizeof(*t));
     t->period_ns = period_ns;
-    t->chid = ChannelCreate(_NTO_CHF_PRIVATE);
+    t->chid = ChannelCreate(_NTO_CHF_PRIVATE | (prio < 0 ? _NTO_CHF_FIXED_PRIORITY : 0));
     if (t->chid == -1)
         return -1;
+    if (prio < 0)
+        prio = 1; /* ignored by a fixed-priority channel */
     t->coid = ConnectAttach(0, 0, t->chid, _NTO_SIDE_CHANNEL, 0);
     if (t->coid == -1)
         return -1;
@@ -183,4 +191,112 @@ int os_loopd_call(const char *node, const char *write_text, char *out, size_t si
     }
     close(fd);
     return rc;
+}
+
+/* ---- sandbox ---- */
+
+static void rep(char **p, size_t *left, const char *fmt, ...)
+{
+    if (*left < 2)
+        return;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(*p, *left, fmt, ap);
+    va_end(ap);
+    if (n < 0)
+        return;
+    if ((size_t)n >= *left)
+        n = (int)*left - 1;
+    *p += n;
+    *left -= (size_t)n;
+}
+
+static void ns_to_ts(uint64_t ns, struct timespec *ts)
+{
+    ts->tv_sec = (time_t)(ns / 1000000000ull);
+    ts->tv_nsec = (long)(ns % 1000000000ull);
+}
+
+int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
+{
+    char *p = report;
+    size_t left = size;
+    int first_err = 0;
+#define FAILED(what, e) do { rep(&p, &left, "FAIL %s: %s\n", what, strerror(e)); if (!first_err) first_err = e; } while (0)
+    if (size)
+        report[0] = '\0';
+
+    /* cores: QNX 8 takes one CPU or all, so the lowest core of the mask */
+    unsigned core = 0;
+    while (core < 31 && !(sb->cpu_mask & (1u << core)))
+        core++;
+    if (os_set_affinity(1u << core) == 0)
+        rep(&p, &left, "ok cores: runmask 0x%x (core %u; QNX 8 takes one core or all)\n", 1u << core, core);
+    else
+        FAILED("cores", errno);
+
+    /* CPU budget: SCHED_SPORADIC */
+    struct sched_param sp;
+    memset(&sp, 0, sizeof(sp));
+    sp.sched_priority = sb->prio;
+    sp.sched_ss_low_priority = sb->low_prio;
+    ns_to_ts(sb->budget_ns, &sp.sched_ss_init_budget);
+    ns_to_ts(sb->period_ns, &sp.sched_ss_repl_period);
+    sp.sched_ss_max_repl = 10;
+    int rc = pthread_setschedparam(pthread_self(), SCHED_SPORADIC, &sp);
+    if (rc == 0)
+        rep(&p, &left, "ok cpu-budget: SCHED_SPORADIC priority %d for %llu us per %llu us, then priority %d\n",
+            sb->prio, (unsigned long long)(sb->budget_ns / 1000), (unsigned long long)(sb->period_ns / 1000),
+            sb->low_prio);
+    else
+        FAILED("cpu-budget", rc);
+
+    struct rlimit rl = { (rlim_t)sb->mem_bytes, (rlim_t)sb->mem_bytes };
+    if (setrlimit(RLIMIT_AS, &rl) == 0)
+        rep(&p, &left, "ok memory: RLIMIT_AS %llu MB\n", (unsigned long long)(sb->mem_bytes >> 20));
+    else
+        FAILED("memory", errno);
+
+    gid_t g = (gid_t)sb->gid;
+    if (setgroups(1, &g) == 0 && setgid(g) == 0 && setuid((uid_t)sb->uid) == 0)
+        rep(&p, &left, "ok identity: uid %u gid %u, groups { %u }\n", sb->uid, sb->gid, sb->gid);
+    else
+        FAILED("identity", errno);
+
+    /* abilities: denied for root and non-root alike, and locked so they
+     * cannot be granted back (by this process or anything it could start) */
+    const unsigned op = PROCMGR_ADN_ROOT | PROCMGR_ADN_NONROOT | PROCMGR_AOP_DENY | PROCMGR_AOP_LOCK;
+    /* procmgr_ability returns EOK or an errno value */
+    int ar = procmgr_ability(0, op | PROCMGR_AID_MEM_PHYS, op | PROCMGR_AID_MEM_ADD, op | PROCMGR_AID_MEM_SPECIAL,
+                        op | PROCMGR_AID_MEM_GLOBAL, op | PROCMGR_AID_MEM_PEER, op | PROCMGR_AID_MEM_LOCK,
+                        op | PROCMGR_AID_IO, op | PROCMGR_AID_INTERRUPT, op | PROCMGR_AID_PRIORITY,
+                        op | PROCMGR_AID_SCHEDULE, op | PROCMGR_AID_RUNSTATE, op | PROCMGR_AID_CPUMODE,
+                        op | PROCMGR_AID_PATHSPACE, op | PROCMGR_AID_PUBLIC_CHANNEL, op | PROCMGR_AID_SPAWN,
+                        op | PROCMGR_AID_FORK, op | PROCMGR_AID_SPAWN_SETUID, op | PROCMGR_AID_SPAWN_SETGID,
+                        op | PROCMGR_AID_SETUID, op | PROCMGR_AID_SETGID, op | PROCMGR_AID_RLIMIT,
+                        op | PROCMGR_AID_RLIMIT_PEER, op | PROCMGR_AID_TRACE, op | PROCMGR_AID_SIGNAL,
+                        op | PROCMGR_AID_XPROCESS_QUERY, op | PROCMGR_AID_XPROCESS_DEBUG,
+                        op | PROCMGR_AID_XPROCESS_MEM_READ, op | PROCMGR_AID_REBOOT, op | PROCMGR_AID_CLOCKSET,
+                        op | PROCMGR_AID_CONFSET, op | PROCMGR_AID_RSRCDBMGR, op | PROCMGR_AID_PROT_WRITE_AND_EXEC,
+                        op | PROCMGR_AID_MAP_FIXED, op | PROCMGR_AID_CHROOT, op | PROCMGR_AID_POWER,
+                        PROCMGR_AID_EOL);
+    if (ar == EOK)
+        rep(&p, &left, "ok abilities: denied and locked: mem_phys mem_add mem_special mem_global mem_peer mem_lock io "
+                       "interrupt priority schedule runstate cpumode pathspace public_channel spawn fork spawn_setuid "
+                       "spawn_setgid setuid setgid rlimit rlimit_peer trace signal xprocess_query xprocess_debug "
+                       "xprocess_mem_read reboot clockset confset rsrcdbmgr prot_write_and_exec map_fixed chroot "
+                       "power\n");
+    else
+        FAILED("abilities", ar);
+#undef FAILED
+    return first_err;
+}
+
+int os_probe_claim_name(const char *name)
+{
+    name_attach_t *a = name_attach(NULL, name, 0);
+    if (!a)
+        return errno;
+    name_detach(a, 0);
+    return 0;
 }

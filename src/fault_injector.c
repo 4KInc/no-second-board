@@ -6,7 +6,7 @@
  *   fault_injector freeze <target>   SIGSTOP: the process hangs (still alive, holds its resources)
  *   fault_injector thaw   <target>   SIGCONT
  *   fault_injector kill   <target>   SIGKILL
- *   fault_injector spin   <seconds>  busy threads at FIFO 55 on cores 0, 1, 2 (never the loop's core 3)
+ *   fault_injector spin   <seconds>  busy threads at FIFO 75 on cores 0, 1, 2 (never the loop's core 3)
  *   fault_injector load   <seconds> [dir] [-a core] [-k mem|disk]
  *                                    ordinary-priority background load, the same on QNX and Linux:
  *                                    4 unpinned threads streaming through 32 MB each (cache and
@@ -231,8 +231,8 @@ static int measured_fault(int argc, char **argv)
     return t_back ? 0 : 3;
 }
 
-#define SPIN_PRIO    55 /* above jointd, loopd and the AI; below the loop (60) and watchdog (61) */
-#define SPIN_CONTROL 56 /* the controlling thread must outrank its own spinners */
+#define SPIN_PRIO    UL_PRIO_SPIN /* above jointd, loopd and the AI; below the loop and watchdog */
+#define SPIN_CONTROL UL_PRIO_SPIN_CTL /* the controlling thread must outrank its own spinners */
 
 static volatile int g_spin_stop;
 static void *spinner(void *arg)
@@ -263,7 +263,7 @@ static int spin(unsigned seconds)
     mark();
     for (int i = 0; i < 3; i++)
         pthread_create(&t[i], NULL, spinner, (void *)(uintptr_t)i);
-    printf("fault_injector: spinning 3 threads at FIFO 55 on cores 0-2 for %u s\n", seconds);
+    printf("fault_injector: spinning 3 threads at FIFO %d on cores 0-2 for %u s\n", SPIN_PRIO, seconds);
     fflush(stdout);
     sleep(seconds);
     g_spin_stop = 1;

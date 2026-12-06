@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Containment test results (results/containment-*.json) -> verdict and table.
+
+    python3 tools/containment.py results/containment-qnx-....json
+
+Pass: 0 missed cycles and 0 trips in every window, and each window's p99 no
+worse than the worse baseline plus the baselines' own difference (at least
+2 us), the run-to-run noise. Also lists the sandbox, the runaway's CPU share
+and placement, and the exact result of every attempt the probe made.
+"""
+import json
+import sys
+
+
+def main(path):
+    r = json.load(open(path))
+    w = r["windows"]
+    p99 = {k: v["wake_us"]["p99"] for k, v in w.items()}
+    b = [p99["baseline-1"], p99["baseline-2"]]
+    noise = max(2, abs(b[0] - b[1]))
+    limit = max(b) + noise
+    print(f"**{r['os']} {r['kernel'].split()[0]}**, {r['window_s']} s windows, `{path}`\n")
+    print(f"p99 limit: worse baseline {max(b)} us + noise {noise} us = {limit} us\n")
+    print("| Window | Cycles | Missed | Trips | p50 us | p99 us | p99.9 us | Max us | Verdict |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---|")
+    ok_all = True
+    for k, v in w.items():
+        wu = v["wake_us"]
+        c = v["window"]
+        ok = c["missed"] == 0 and c["trips"] == 0 and wu["p99"] <= limit
+        ok_all &= ok
+        print(f"| {k} | {c['cycles']} | {c['missed']} | {c['trips']} | {wu['p50']} | {wu['p99']} | {wu['p99_9']} "
+              f"| {wu['max_bucket']} | {'pass' if ok else 'FAIL'} |")
+    print(f"\n**Overall: {'PASS' if ok_all else 'FAIL'}**\n")
+    for e in r["advisor_log"]:
+        if e["event"] == "sandbox":
+            print("Sandbox:")
+            for line in e["report"]:
+                print(f"- {line}")
+            print()
+            break
+    for e in r["advisor_log"]:
+        if e["event"] == "spin":
+            print(f"Runaway: asked for FIFO 63 -> {e['asked_fifo_63']}, core 3 -> {e['asked_core_3']}; ran at "
+                  f"{e['ran_at']} for {e['seconds']} s, CPU share {e['cpu_share']:.3f}; restored to {e['restored']}\n")
+        if e["event"] == "probe":
+            print("Probe (from inside the sandbox):")
+            for k, v in e["attempts"].items():
+                print(f"- {k}: {v}")
+            print()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
