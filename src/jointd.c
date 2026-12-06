@@ -23,6 +23,7 @@
  *         half way, leaving the sample's sequence number odd.
  */
 #include "joint_hw.h"
+#include "os.h"
 #include "ul_rt.h"
 #include "ul_shm.h"
 
@@ -32,12 +33,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/neutrino.h>
 #include <time.h>
 #include <unistd.h>
 
 #define SAMPLE_PERIOD_NS 1162791ull /* ADS1115 continuous mode at 860 SPS */
-#define PULSE_SAMPLE (_PULSE_CODE_MINAVAIL + 2)
 
 static volatile sig_atomic_t g_stop;
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
@@ -128,15 +127,9 @@ int main(int argc, char **argv)
     if (ul_rt_pin_core(core) != 0) { perror("jointd: runmask"); return 1; }
     if (ul_rt_fifo(prio) != 0) { perror("jointd: SCHED_FIFO"); return 1; }
 
-    int chid = ChannelCreate(_NTO_CHF_PRIVATE);
-    int coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0);
-    struct sigevent ev;
-    SIGEV_PULSE_INIT(&ev, coid, prio, PULSE_SAMPLE, 0);
-    timer_t tid;
-    struct itimerspec its = { { 0, (long)SAMPLE_PERIOD_NS }, { 0, (long)SAMPLE_PERIOD_NS } };
-    if (chid == -1 || coid == -1 || timer_create(CLOCK_MONOTONIC, &ev, &tid) != 0 ||
-        timer_settime(tid, 0, &its, NULL) != 0) {
-        perror("jointd: timer");
+    struct os_tick tick;
+    if (os_tick_start(&tick, 0, SAMPLE_PERIOD_NS, prio) != 0) {
+        perror("jointd: tick");
         return 1;
     }
 
@@ -146,7 +139,8 @@ int main(int argc, char **argv)
         f.pos_mdeg = last.pos_mdeg; /* restarted: continue from where the joint was */
     uint32_t n = 0;
     if (fake)
-        printf("jointd: fake servo, %llu ns sample period, SCHED_FIFO %d\n", (unsigned long long)SAMPLE_PERIOD_NS, prio);
+        printf("jointd: %s, fake servo, %llu ns sample period, SCHED_FIFO %d\n", OS_NAME,
+               (unsigned long long)SAMPLE_PERIOD_NS, prio);
     else
         printf("jointd: %s PCA9685 0x%02x ch%u, ADS1115 0x%02x AIN%u, INA219 0x%02x, %llu ns period, SCHED_FIFO %d, "
                "hang guard %llu ms\n",
@@ -158,19 +152,12 @@ int main(int argc, char **argv)
     bool have_target = fake;
     bool was_ready = false;
     uint64_t next_config_ns = 0, overruns = 0, reported_reconnects = 0;
-    struct _pulse p;
     while (!g_stop) {
-        if (MsgReceivePulse(chid, &p, sizeof(p), NULL) == -1)
+        if (os_tick_wait(&tick) != 0)
             continue;
-        /* After a stall (bus driver restart), timer pulses queue up: drop the
+        /* After a stall (bus driver restart), ticks are already due: drop the
          * backlog instead of sampling in a burst. */
-        for (;;) {
-            uint64_t zero = 0;
-            TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, NULL, &zero, NULL);
-            if (MsgReceivePulse(chid, &p, sizeof(p), NULL) == -1)
-                break;
-            overruns++;
-        }
+        overruns += os_tick_drain(&tick);
         if (!cmd && (n % 100) == 0)
             cmd = ul_shm_attach(UL_SHM_COMMANDS, sizeof(*cmd), 0);
         if (!sup && (n % 100) == 0)

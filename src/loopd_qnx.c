@@ -1,21 +1,21 @@
 /*
- * loopd: the operator's (and later the AI's) way in, as a QNX resource manager.
+ * loopd (QNX): the operator's (and later the AI's) way in, as a resource manager.
  *
  *   /dev/loop/status    read: one line of JSON with every counter
  *   /dev/loop/setpoint  read: current setpoint in degrees
  *                       write: new setpoint in degrees (0..180), e.g. `echo 45 > /dev/loop/setpoint`
  *   /dev/loop/arm       write anything: ask the watchdog to re-arm (turn outputs back on)
  *
- * loopd is the only writer of /sp2k_setpoint. The loop rate-limits every
- * setpoint change itself, so a jump written here never snaps the arm. loopd
- * never sits in the loop's path: if it dies, the loop keeps its last setpoint.
+ * The logic is in loopd_core.c (shared with the Linux front end). The loop
+ * rate-limits every setpoint change itself, so a jump written here never snaps
+ * the arm. loopd never sits in the loop's path: if it dies, the loop keeps its
+ * last setpoint.
  */
+#include "loopd_core.h"
 #include "ul_rt.h"
-#include "ul_status.h"
 
 #include <errno.h>
 #include <getopt.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,14 +26,16 @@
 #include <unistd.h>
 
 static iofunc_attr_t g_attr_status, g_attr_setpoint, g_attr_arm;
-static struct ul_setpoint_shm *g_spt;
-static struct ul_views g_views;
-static int g_wd_coid = -1;
 
-static void spt_init(void *p)
+static enum loopd_node node_of(iofunc_ocb_t *ocb)
 {
-    struct ul_setpoint_shm *s = p;
-    atomic_store(&s->setpoint_mdeg, UL_SETPOINT_DEFAULT);
+    if (ocb->attr == &g_attr_status)
+        return LOOPD_STATUS;
+    if (ocb->attr == &g_attr_setpoint)
+        return LOOPD_SETPOINT;
+    if (ocb->attr == &g_attr_arm)
+        return LOOPD_ARM;
+    return LOOPD_NONE;
 }
 
 static int reply_text(resmgr_context_t *ctp, io_read_t *msg, iofunc_ocb_t *ocb, const char *text, int len)
@@ -64,38 +66,8 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, void *vocb)
         return ENOSYS;
 
     static char buf[1024];
-    int len = 0;
-    if (ocb->attr == &g_attr_status) {
-        ul_views_attach(&g_views);
-        struct ul_snapshot s;
-        ul_snapshot_take(&g_views, &s);
-        len = ul_snapshot_json(&s, buf, sizeof(buf));
-    } else if (ocb->attr == &g_attr_setpoint) {
-        int32_t m = atomic_load(&g_spt->setpoint_mdeg);
-        len = snprintf(buf, sizeof(buf), "%d.%03d\n", m / 1000, m % 1000);
-    } else {
-        len = 0; /* /dev/loop/arm reads as empty */
-    }
-    if (len < 0)
-        len = 0;
-    if (len >= (int)sizeof(buf))
-        len = (int)sizeof(buf) - 1;
+    int len = loopd_core_read(node_of(ocb), buf, sizeof(buf));
     return reply_text(ctp, msg, ocb, buf, len);
-}
-
-static int send_arm(void)
-{
-    if (g_wd_coid == -1)
-        g_wd_coid = name_open("ul_watchdog", 0);
-    if (g_wd_coid == -1)
-        return EHOSTDOWN;
-    if (MsgSendPulse(g_wd_coid, -1, UL_PULSE_ARM, 0) == -1) {
-        name_close(g_wd_coid); /* watchdog restarted: reconnect next time */
-        g_wd_coid = name_open("ul_watchdog", 0);
-        if (g_wd_coid == -1 || MsgSendPulse(g_wd_coid, -1, UL_PULSE_ARM, 0) == -1)
-            return EHOSTDOWN;
-    }
-    return EOK;
 }
 
 static int io_write(resmgr_context_t *ctp, io_write_t *msg, void *vocb)
@@ -114,19 +86,9 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, void *vocb)
         return errno;
     buf[take] = '\0';
 
-    if (ocb->attr == &g_attr_setpoint) {
-        char *end;
-        double deg = strtod(buf, &end);
-        if (end == buf || !isfinite(deg) || deg < UL_SERVO_MIN_MDEG / 1000.0 || deg > UL_SERVO_MAX_MDEG / 1000.0)
-            return EINVAL;
-        atomic_store(&g_spt->setpoint_mdeg, (int32_t)lround(deg * 1000.0));
-    } else if (ocb->attr == &g_attr_arm) {
-        st = send_arm();
-        if (st != EOK)
-            return st;
-    } else {
-        return EBADF;
-    }
+    st = loopd_core_write(node_of(ocb), buf);
+    if (st != EOK)
+        return st;
     _IO_SET_WRITE_NBYTES(ctp, nbytes);
     return EOK;
 }
@@ -146,8 +108,7 @@ int main(int argc, char **argv)
         }
     }
 
-    g_spt = ul_shm_create(UL_SHM_SETPOINT, sizeof(*g_spt), spt_init);
-    if (!g_spt) { perror("loopd: " UL_SHM_SETPOINT); return 1; }
+    if (loopd_core_init() != 0) { perror("loopd: /sp2k_setpoint"); return 1; }
 
     dispatch_t *dpp = dispatch_create();
     if (!dpp) { perror("loopd: dispatch_create"); return 1; }
@@ -182,7 +143,7 @@ int main(int argc, char **argv)
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     if (!ctp) { perror("loopd: dispatch_context_alloc"); return 1; }
     printf("loopd: /dev/loop/{status,setpoint,arm}, core %u, SCHED_FIFO %d, setpoint %d mdeg\n", core, prio,
-           atomic_load(&g_spt->setpoint_mdeg));
+           loopd_core_setpoint_mdeg());
     fflush(stdout);
 
     for (;;) {

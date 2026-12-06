@@ -1,7 +1,8 @@
 #include "rp1_gpio.h"
 
+#include "os.h"
+
 #include <stddef.h>
-#include <sys/mman.h>
 
 #define MAP_LEN_BANK 0x1000u
 #define MAP_LEN_RIO  0x4000u /* normal + XOR + SET + CLR aliases */
@@ -9,8 +10,7 @@
 
 static volatile uint32_t *map_regs(uint64_t phys, size_t len)
 {
-    void *p = mmap_device_memory(NULL, len, PROT_READ | PROT_WRITE | PROT_NOCACHE, 0, phys);
-    return p == MAP_FAILED ? NULL : (volatile uint32_t *)p;
+    return os_map_rp1(phys, len);
 }
 
 bool rp1_gpio_open(struct rp1_gpio *g, bool allow_sim)

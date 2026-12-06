@@ -1,9 +1,17 @@
 /*
- * A client of the QNX I2C bus driver (i2c-dwc-rpi5 on the Pi 5) that survives
- * the driver: every transfer has a deadline, and if the driver dies or is
- * restarted the next transfer reconnects by itself.
+ * An I2C client that survives the bus driver: every transfer has a deadline,
+ * and if the driver dies or is restarted the next transfer reconnects by itself.
  *
- * Used by jointd and by i2c_traffic.
+ *   QNX    (i2c_bus_qnx.c)    devctlv() to i2c-dwc-rpi5, a user-space driver
+ *                             process that can crash, be killed and restarted.
+ *   Linux  (i2c_bus_linux.c)  ioctl(I2C_RDWR) into the kernel's designware
+ *                             driver. There is no driver process: server_pid
+ *                             stays 0, so the hang guard never fires, and a
+ *                             driver fault is a kernel fault. Bus speed comes
+ *                             from the device tree (dtparam=i2c_arm_baudrate),
+ *                             and the timeout is the adapter's, in 10 ms steps.
+ *
+ * Used by jointd, jointcal and i2c_traffic.
  */
 #ifndef I2C_BUS_H
 #define I2C_BUS_H
@@ -52,7 +60,12 @@ enum i2c_result i2c_bus_write(struct i2c_bus *b, unsigned addr, const void *w, s
 enum i2c_result i2c_bus_read(struct i2c_bus *b, unsigned addr, void *r, size_t rlen);
 void i2c_bus_close(struct i2c_bus *b);
 /* Start a thread that SIGKILLs the bus driver if one transfer has been inside
- * it for longer than hang_ns. Runs at the caller's priority. 0 on success. */
+ * it for longer than hang_ns. Runs at the caller's priority. 0 on success.
+ * (On Linux it starts but never has a process to kill.) */
 int i2c_bus_guard_start(struct i2c_bus *b, uint64_t hang_ns);
+
+/* For the transports: the connection is gone / a connection was made. */
+void i2c_bus_mark_down(struct i2c_bus *b);
+void i2c_bus_connected(struct i2c_bus *b, pid_t server_pid);
 
 #endif

@@ -18,6 +18,7 @@
 
 #include "i2c_bus.h"
 #include "joint_conv.h"
+#include "os.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -26,7 +27,7 @@
 #define JOINT_CAL_PATH_DEFAULT "/data/home/qnxuser/ul/joint.cal"
 
 struct joint_hw_cfg {
-    const char *bus;          /* -b  /dev/i2c1 */
+    const char *bus;          /* -b  OS_I2C_DEFAULT_BUS (/dev/i2c1 on QNX, /dev/i2c-1 on Linux) */
     unsigned pca_addr;        /* -P  0x40 */
     unsigned ads_addr;        /* -A  0x48 */
     unsigned ina_addr;        /* -I  0x41, 0 = none */
@@ -60,7 +61,7 @@ void joint_hw_cfg_default(struct joint_hw_cfg *c);
 bool joint_hw_cfg_option(struct joint_hw_cfg *c, int opt, const char *arg);
 #define JOINT_HW_OPTS "b:P:A:I:s:a:u:O:R:g:k:"
 #define JOINT_HW_USAGE                                                                            \
-    "  -b bus      I2C device (default /dev/i2c1)\n"                                              \
+    "  -b bus      I2C device (default " OS_I2C_DEFAULT_BUS ")\n"                                              \
     "  -P/-A/-I    PCA9685 / ADS1115 / INA219 address (0x40 / 0x48 / 0x41; -I 0 = no INA219)\n"   \
     "  -s ch       PCA9685 servo channel (0)    -a ch  ADS1115 input AIN0..3 (0)\n"                \
     "  -u min,max  servo pulse at 0 and 180 degrees in us (600,2400)\n"                           \

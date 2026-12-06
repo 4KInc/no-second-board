@@ -38,7 +38,8 @@
 #define UL_SERVO_MAX_MDEG  180000
 #define UL_SETPOINT_DEFAULT 90000
 
-/* Pulse codes on the watchdog channel (name "ul_watchdog"). */
+/* Event codes on the watchdog's channel (os.h events; a pulse on QNX, a datagram on Linux). */
+#define UL_WATCHDOG_NAME   "ul_watchdog"
 #define UL_PULSE_HEARTBEAT 0x10 /* control_loop, every cycle */
 #define UL_PULSE_ARM       0x11 /* loopd, on a write to /dev/loop/arm */
 

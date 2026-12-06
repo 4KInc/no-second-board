@@ -1,30 +1,51 @@
-# Cross-build for the Raspberry Pi 5 (QNX SDP 8.0, aarch64le) inside the qnx800
-# Docker container:  scripts/build.sh   (or `make` with qnxsdp-env.sh sourced)
+# Same sources, two kernels.
+#   QNX   (default): scripts/build.sh          -> build/aarch64le       (qcc in the qnx800 image)
+#   Linux:           scripts/build-linux.sh    -> build/linux-aarch64   (gcc, Debian bookworm arm64)
 # Host unit tests:   make test-host
+# Everything OS-specific is in src/os_$(OS).c, src/i2c_bus_$(OS).c and src/loopd_$(OS).c.
 
+OS ?= qnx
+
+ifeq ($(OS),qnx)
 CC      := qcc
 TARGET  := -Vgcc_ntoaarch64le
-CFLAGS  := $(TARGET) -std=gnu11 -O2 -g -Wall -Wextra -Werror -Iinclude
-LDFLAGS := $(TARGET)
 OUT     := build/aarch64le
+OSFLAGS :=
+LIBS    := -lm
+else ifeq ($(OS),linux)
+CC      := $(or $(LINUX_CC),gcc)
+TARGET  :=
+OUT     := build/linux-aarch64
+OSFLAGS := -D_GNU_SOURCE -pthread
+LIBS    := -lm -lrt
+else
+$(error OS must be qnx or linux)
+endif
 
-PROGS   := control_loop watchdog jointd jointcal loopd fault_injector ulstat i2c_traffic
-COMMON  := src/ul_shm.c src/ul_rt.c src/rp1_gpio.c
+CFLAGS  := $(TARGET) -std=gnu11 -O2 -g -Wall -Wextra -Werror -Iinclude $(OSFLAGS)
+LDFLAGS := $(TARGET) $(OSFLAGS)
+
+PROGS   := control_loop watchdog jointd jointcal loopd loopctl fault_injector ulstat i2c_traffic
+OSSRC   := src/os_$(OS).c
+COMMON  := src/ul_shm.c src/ul_rt.c src/rp1_gpio.c $(OSSRC)
+I2C     := src/i2c_bus.c src/i2c_bus_$(OS).c
+JOINT   := src/joint_hw.c src/joint_conv.c $(I2C)
 
 all: $(addprefix $(OUT)/,$(PROGS))
 
-$(OUT)/control_loop: src/control_loop.c src/loop_logic.c $(COMMON) include/*.h
-$(OUT)/watchdog:     src/watchdog.c $(COMMON) include/*.h
-$(OUT)/jointd:       src/jointd.c src/joint_hw.c src/joint_conv.c src/i2c_bus.c $(COMMON) include/*.h
-$(OUT)/jointcal:     src/jointcal.c src/joint_hw.c src/joint_conv.c src/i2c_bus.c $(COMMON) include/*.h
-$(OUT)/loopd:        src/loopd.c src/ul_status.c $(COMMON) include/*.h
+$(OUT)/control_loop:   src/control_loop.c src/loop_logic.c $(COMMON) include/*.h
+$(OUT)/watchdog:       src/watchdog.c $(COMMON) include/*.h
+$(OUT)/jointd:         src/jointd.c $(JOINT) $(COMMON) include/*.h
+$(OUT)/jointcal:       src/jointcal.c $(JOINT) $(COMMON) include/*.h
+$(OUT)/loopd:          src/loopd_$(OS).c src/loopd_core.c src/ul_status.c $(COMMON) include/*.h
+$(OUT)/loopctl:        src/loopctl.c $(OSSRC) include/*.h
 $(OUT)/fault_injector: src/fault_injector.c src/ul_status.c $(COMMON) include/*.h
-$(OUT)/ulstat:       src/ulstat.c src/ul_status.c src/ul_shm.c include/*.h
-$(OUT)/i2c_traffic:  src/i2c_traffic.c src/i2c_bus.c src/ul_shm.c include/*.h
+$(OUT)/ulstat:         src/ulstat.c src/ul_status.c src/ul_shm.c include/*.h
+$(OUT)/i2c_traffic:    src/i2c_traffic.c $(I2C) src/ul_shm.c include/*.h
 
 $(OUT)/%:
 	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDFLAGS) -lm
+	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDFLAGS) $(LIBS)
 
 test-host:
 	@mkdir -p build/host

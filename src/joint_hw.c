@@ -28,7 +28,7 @@
 void joint_hw_cfg_default(struct joint_hw_cfg *c)
 {
     memset(c, 0, sizeof(*c));
-    c->bus = "/dev/i2c1";
+    c->bus = OS_I2C_DEFAULT_BUS;
     c->pca_addr = 0x40;
     c->ads_addr = 0x48;
     c->ina_addr = 0x41;

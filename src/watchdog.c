@@ -2,9 +2,9 @@
  * watchdog: owns the PCA9685 OE pin (active low, pulled up on the board).
  *
  * OE high = PCA9685 outputs disabled = servo de-energized = safe.
- * The safe state LATCHES. Outputs go on only on a re-arm (a pulse from loopd
+ * The safe state LATCHES. Outputs go on only on a re-arm (an event from loopd
  * after a write to /dev/loop/arm), and only if at that moment
- *   - heartbeat pulses from control_loop are arriving, and
+ *   - heartbeat events from control_loop are arriving, and
  *   - control_loop is not requesting the safe state.
  * While armed, a missing heartbeat (3 periods, 6 ms) or a safe request cuts the
  * outputs and latches again. Nothing turns them back on by itself.
@@ -17,6 +17,7 @@
  * so the exposure is the restart time. The OE pull-up covers a dead or
  * unpowered Pi, not a dead watchdog; the hardware watchdog closes that.
  */
+#include "os.h"
 #include "rp1_gpio.h"
 #include "ul_rt.h"
 #include "ul_shm.h"
@@ -27,12 +28,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/dispatch.h>
-#include <sys/iomsg.h>
-#include <sys/neutrino.h>
 #include <unistd.h>
 
-#define HB_TIMEOUT_NS (3ull * UL_PERIOD_NS) /* 3 missed heartbeats */
+#define HB_TIMEOUT_NS (3ull * UL_PERIOD_NS) /* default: 3 missed heartbeats (6 ms) */
 
 static volatile sig_atomic_t g_stop;
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
@@ -59,15 +57,24 @@ int main(int argc, char **argv)
     unsigned core = 2;
     int prio = 61;
     bool sim_gpio = false, verbose = false;
+    uint64_t hb_timeout_ns = HB_TIMEOUT_NS;
     int opt;
-    while ((opt = getopt(argc, argv, "c:p:svh")) != -1) {
+    while ((opt = getopt(argc, argv, "c:p:t:svh")) != -1) {
         switch (opt) {
         case 'c': core = (unsigned)atoi(optarg); break;
         case 'p': prio = atoi(optarg); break;
         case 's': sim_gpio = true; break;
         case 'v': verbose = true; break;
+        case 't': {
+            long ms = atol(optarg);
+            if (ms < 1 || ms > 1000) { fprintf(stderr, "watchdog: -t takes 1..1000 ms\n"); return 2; }
+            hb_timeout_ns = (uint64_t)ms * 1000000ull;
+            break;
+        }
         default:
-            fprintf(stderr, "usage: %s [-c core] [-p prio] [-s] [-v]\n", argv[0]);
+            fprintf(stderr, "usage: %s [-c core] [-p prio] [-t ms] [-s] [-v]\n"
+                            "  -t ms  heartbeat timeout (default 6 = 3 loop periods; raise only for test VMs)\n",
+                    argv[0]);
             return opt == 'h' ? 0 : 2;
         }
     }
@@ -90,38 +97,29 @@ int main(int argc, char **argv)
     atomic_store(&sup->oe_safe, 1u); /* restarted watchdog: latched safe again */
     atomic_store(&sup->last_trip, UL_TRIP_BOOT);
 
-    name_attach_t *att = name_attach(NULL, "ul_watchdog", 0);
-    if (!att) { perror("watchdog: name_attach"); return 1; }
+    struct os_chan chan;
+    if (os_chan_open(&chan, UL_WATCHDOG_NAME) != 0) { perror("watchdog: event channel"); return 1; }
 
     if (ul_rt_pin_core(core) != 0) { perror("watchdog: runmask"); return 1; }
     if (ul_rt_fifo(prio) != 0) { perror("watchdog: SCHED_FIFO"); return 1; }
     if (ul_rt_lock_memory(16384) != 0) { perror("watchdog: mlockall"); return 1; }
 
-    printf("watchdog: core %u, SCHED_FIFO %d, OE on GPIO%d (%s), timeout %llu us, latched until re-arm\n", core,
-           prio, UL_GPIO_OE, gpio.simulated ? "simulated" : "RP1", (unsigned long long)(HB_TIMEOUT_NS / 1000));
+    printf("watchdog: %s, core %u, SCHED_FIFO %d, OE on GPIO%d (%s), timeout %llu us, latched until re-arm\n", OS_NAME, core,
+           prio, UL_GPIO_OE, gpio.simulated ? "simulated" : "RP1", (unsigned long long)(hb_timeout_ns / 1000));
     fflush(stdout);
 
     const struct ul_commands_shm *cmd = NULL; /* mapped on the first heartbeat */
     bool armed = false;
     bool hb_ok = false;
-    union {
-        struct _pulse pulse;
-        struct _io_connect connect;
-        uint16_t type;
-        char raw[512];
-    } msg;
-
     while (!g_stop) {
-        uint64_t to = HB_TIMEOUT_NS;
-        TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, NULL, &to, NULL);
-        int rcvid = MsgReceive(att->chid, &msg, sizeof(msg), NULL);
+        struct os_event ev;
+        int got = os_chan_recv(&chan, hb_timeout_ns, &ev);
         bool arm_request = false;
 
-        if (rcvid == -1) {
-            if (errno == ETIMEDOUT)
-                hb_ok = false; /* no heartbeat within the timeout */
-        } else if (rcvid == 0) {
-            switch (msg.pulse.code) {
+        if (got == OS_RECV_TIMEOUT) {
+            hb_ok = false; /* no heartbeat within the timeout */
+        } else if (got == OS_RECV_EVENT) {
+            switch (ev.code) {
             case UL_PULSE_HEARTBEAT:
                 hb_ok = true;
                 if (!cmd)
@@ -130,18 +128,9 @@ int main(int argc, char **argv)
             case UL_PULSE_ARM:
                 arm_request = true;
                 break;
-            case _PULSE_CODE_DISCONNECT:
-                ConnectDetach(msg.pulse.scoid);
-                break;
             default:
                 break;
             }
-        } else {
-            /* name_open() sends an _IO_CONNECT; accept it, refuse anything else. */
-            if (msg.type == _IO_CONNECT)
-                MsgReply(rcvid, EOK, NULL, 0);
-            else
-                MsgError(rcvid, ENOSYS);
         }
 
         bool loop_wants_safe = !cmd || atomic_load_explicit(&cmd->safe_request, memory_order_acquire) != 0;

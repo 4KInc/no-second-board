@@ -6,20 +6,13 @@
 #include <stdint.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/neutrino.h>
+
+#include "os.h"
 
 int ul_rt_runmask(unsigned mask)
 {
-    /* Runmask and inherit mask (4 CPUs on the Pi 5, so one word each): this
-     * thread and any thread it creates stay on the cores in `mask`. */
-    struct {
-        int size;
-        unsigned runmask[1];
-        unsigned inherit[1];
-    } m = { 1, { mask }, { mask } };
-    if (ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT, &m) == -1)
-        return -1;
-    return 0;
+    /* This thread and any thread it creates stay on the cores in `mask`. */
+    return os_set_affinity(mask);
 }
 
 int ul_rt_pin_core(unsigned core)

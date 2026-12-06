@@ -2,9 +2,10 @@
  * control_loop: the 500 Hz loop that must never miss a deadline.
  *
  * Alone on one core at SCHED_FIFO, memory locked. It wakes only on its own
- * timer pulse, reads the newest sample (mapped read-only from jointd), decides,
- * writes the command to its own object and sends a heartbeat pulse to the
- * watchdog. It never waits on jointd, the I2C driver or the AI: if their data
+ * timer tick, reads the newest sample (mapped read-only from jointd), decides,
+ * writes the command to its own object and sends a heartbeat event to the
+ * watchdog. The OS-specific parts (tick, heartbeat) are in os.h; this file is
+ * the same on QNX and Linux. It never waits on jointd, the I2C driver or the AI: if their data
  * stops, the input goes stale and the cycle is counted as degraded, still on time.
  *
  * Start order: watchdog, loopd, jointd, then control_loop (it maps their
@@ -12,9 +13,11 @@
  *
  * Rules for the code between LOOP-BEGIN and LOOP-END (checked by
  * tests/check_loop_rules.sh): no allocation, no stdio, no sleeping, no blocking
- * message sends, no mutexes. Pulses (MsgSendPulse) do not block.
+ * message sends, no mutexes. os_link_send never blocks (a QNX pulse, or a
+ * Linux datagram with MSG_DONTWAIT).
  */
 #include "loop_logic.h"
+#include "os.h"
 #include "rp1_gpio.h"
 #include "ul_rt.h"
 #include "ul_shm.h"
@@ -25,12 +28,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/dispatch.h>
-#include <sys/neutrino.h>
 #include <time.h>
 #include <unistd.h>
-
-#define PULSE_TICK (_PULSE_CODE_MINAVAIL + 1)
 
 static volatile sig_atomic_t g_stop;
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
@@ -89,34 +88,21 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    int wd_coid = -1;
-    if (!no_hb) {
-        wd_coid = name_open("ul_watchdog", 0);
-        if (wd_coid == -1) { perror("control_loop: watchdog not running (start it first)"); return 1; }
+    struct os_link wd = { UL_WATCHDOG_NAME, -1 };
+    if (!no_hb && os_link_open(&wd, UL_WATCHDOG_NAME) != 0) {
+        perror("control_loop: watchdog not running (start it first)");
+        return 1;
     }
-
-    int chid = ChannelCreate(_NTO_CHF_PRIVATE);
-    if (chid == -1) { perror("control_loop: ChannelCreate"); return 1; }
-    int self_coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0);
-    if (self_coid == -1) { perror("control_loop: ConnectAttach"); return 1; }
 
     if (ul_rt_pin_core(core) != 0) { perror("control_loop: runmask"); return 1; }
     if (ul_rt_fifo(prio) != 0) { perror("control_loop: SCHED_FIFO"); return 1; }
     if (ul_rt_lock_memory(32768) != 0) { perror("control_loop: mlockall"); return 1; }
 
-    struct sigevent ev;
-    SIGEV_PULSE_INIT(&ev, self_coid, prio, PULSE_TICK, 0);
-    timer_t tid;
-    if (timer_create(CLOCK_MONOTONIC, &ev, &tid) != 0) { perror("control_loop: timer_create"); return 1; }
-
     /* First tick on a period boundary a little in the future, then every 2 ms. */
     uint64_t t0 = ul_now_ns();
     uint64_t start = (t0 / UL_PERIOD_NS + 10) * UL_PERIOD_NS;
-    struct itimerspec its = {
-        .it_value = { (time_t)(start / 1000000000ull), (long)(start % 1000000000ull) },
-        .it_interval = { 0, (long)UL_PERIOD_NS },
-    };
-    if (timer_settime(tid, TIMER_ABSTIME, &its, NULL) != 0) { perror("control_loop: timer_settime"); return 1; }
+    struct os_tick tick;
+    if (os_tick_start(&tick, start, UL_PERIOD_NS, prio) != 0) { perror("control_loop: tick"); return 1; }
 
     struct ul_ctl ctl;
     struct ul_sample s0 = { 0 };
@@ -125,28 +111,25 @@ int main(int argc, char **argv)
     atomic_store(&cmd->stats.started_ns, start);
     atomic_store(&cmd->safe_request, 0u);
 
-    printf("control_loop: core %u, SCHED_FIFO %d, period %llu ns, gpio %s, heartbeat %s\n",
-           core, prio, (unsigned long long)UL_PERIOD_NS, gpio.simulated ? "simulated" : "RP1",
+    printf("control_loop: %s, core %u, SCHED_FIFO %d, period %llu ns, gpio %s, heartbeat %s\n",
+           OS_NAME, core, prio, (unsigned long long)UL_PERIOD_NS, gpio.simulated ? "simulated" : "RP1",
            no_hb ? "off" : "on");
     fflush(stdout);
 
     uint64_t last_k = 0;
     uint32_t cmd_n = 0;
-    struct _pulse pulse;
 
     /* LOOP-BEGIN */
     while (!g_stop) {
-        if (MsgReceivePulse(chid, &pulse, sizeof(pulse), NULL) == -1)
+        if (os_tick_wait(&tick) != 0)
             continue; /* EINTR on shutdown */
-        if (pulse.code != PULSE_TICK)
-            continue;
 
         uint64_t now = ul_now_ns();
         if (now < start)
             continue;
         uint64_t k = (now - start) / UL_PERIOD_NS + 1; /* tick index we are serving */
         if (k <= last_k)
-            continue; /* a queued pulse for a tick already served */
+            continue; /* a late wake-up for a tick already served */
         if (last_k != 0 && k > last_k + 1)
             atomic_fetch_add_explicit(&cmd->stats.misses, k - last_k - 1, memory_order_relaxed);
         last_k = k;
@@ -186,7 +169,7 @@ int main(int argc, char **argv)
         }
         atomic_store_explicit(&cmd->ref_mdeg, out.ref_mdeg, memory_order_relaxed);
 
-        if (wd_coid != -1 && MsgSendPulse(wd_coid, -1, UL_PULSE_HEARTBEAT, (int)(k & 0x7fffffff)) == -1)
+        if (!no_hb && os_link_send(&wd, UL_PULSE_HEARTBEAT, (int)(k & 0x7fffffff)) != 0)
             atomic_fetch_add_explicit(&cmd->stats.hb_fail, 1u, memory_order_relaxed);
 
         atomic_fetch_add_explicit(&cmd->stats.cycles, 1u, memory_order_relaxed);
@@ -200,7 +183,7 @@ int main(int argc, char **argv)
     }
     /* LOOP-END */
 
-    timer_delete(tid);
+    os_tick_stop(&tick);
     atomic_store(&cmd->hdr.pid, 0);
     printf("control_loop: stopped after %llu cycles, %llu missed\n",
            (unsigned long long)atomic_load(&cmd->stats.cycles),

@@ -2,8 +2,9 @@
  * Direct register access to the Raspberry Pi 5 RP1 GPIO block (bank 0, GPIO 0-27).
  *
  * The safety path (watchdog -> PCA9685 OE) and the timing pin use this so that
- * no driver process sits between the decision and the pin. Needs the
- * PROCMGR_AID_MEM_PHYS ability (root by default).
+ * no driver process sits between the decision and the pin. QNX: needs the
+ * PROCMGR_AID_MEM_PHYS ability (root by default). Linux: /dev/gpiomem0
+ * (gpio group) or root for /dev/mem. Same registers, same writes, both OSes.
  *
  * RP1 peripherals appear at 0x1f_0000_0000 on the BCM2712 (the BSP starts the
  * I2C driver with -p0x1f00074000, i.e. RP1 i2c1 at local 0x40074000).

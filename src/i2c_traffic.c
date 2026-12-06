@@ -12,6 +12,7 @@
  * outages, and how long the last outage lasted (driver gone -> reconnected).
  */
 #include "i2c_bus.h"
+#include "os.h"
 #include "ul_shm.h"
 
 #include <getopt.h>
@@ -26,7 +27,7 @@ static void on_signal(int sig) { (void)sig; g_stop = 1; }
 
 int main(int argc, char **argv)
 {
-    const char *path = "/dev/i2c1";
+    const char *path = OS_I2C_DEFAULT_BUS;
     unsigned addr = 0x48, period_us = 1000, timeout_ms = 20, speed = 400000, seconds = 0, hang_ms = 0;
     bool scan = false;
     int opt;
