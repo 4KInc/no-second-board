@@ -1,0 +1,10 @@
+{
+  "label": "qnx-idle",
+  "profile": "idle",
+  "kernel": {"sysname": "QNX", "release": "8.0.0", "version": "2026/06/05-16:21:14EDT", "machine": "RaspberryPi5", "cmdline": "", "governor": "", "cpu3_khz": ""},
+  "period_us": 2000,
+  "window": {"cycles": 30016, "missed": 0, "degraded": 856, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 4, "p90": 9, "p99": 11, "p99_9": 12, "p99_99": 17, "max_bucket": 25, "over_1000": 0},
+  "whole_run": {"wake_max_us": 36, "work_max_us": 7},
+  "hist_us": [[2, 15], [3, 10034], [4, 10116], [5, 2120], [6, 657], [7, 1031], [8, 1849], [9, 2460], [10, 1221], [11, 409], [12, 84], [13, 10], [14, 3], [16, 2], [17, 2], [19, 2], [25, 1]]
+}

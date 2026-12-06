@@ -7,6 +7,12 @@
  *   fault_injector thaw   <target>   SIGCONT
  *   fault_injector kill   <target>   SIGKILL
  *   fault_injector spin   <seconds>  busy threads at FIFO 55 on cores 0, 1, 2 (never the loop's core 3)
+ *   fault_injector load   <seconds> [dir]
+ *                                    ordinary-priority background load, the same on QNX and Linux:
+ *                                    4 unpinned threads streaming through 32 MB each (cache and
+ *                                    memory-bus pressure) and 1 thread writing 1 MB blocks to
+ *                                    <dir> (default .) with fsync every 4 MB (SD card + interrupts).
+ *                                    Unpinned on purpose: each OS places them as it is configured.
  *
  * <target>: jointd | control_loop | watchdog | loopd | <pid>
  * (for a BSP driver pass its pid, e.g. from `pidin ar | grep i2c-dwc-rpi5`).
@@ -18,6 +24,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -108,11 +115,82 @@ static int spin(unsigned seconds)
     return 0;
 }
 
+#define LOAD_THREADS 4
+#define LOAD_MB      32
+static volatile int g_load_stop;
+static volatile unsigned long g_mem_passes, g_disk_mb;
+
+static void *mem_thrash(void *arg)
+{
+    (void)arg;
+    size_t n = (size_t)LOAD_MB << 20;
+    volatile unsigned char *b = malloc(n);
+    if (!b)
+        return NULL;
+    for (unsigned char x = 1; !g_load_stop; x++) {
+        for (size_t i = 0; i < n && !g_load_stop; i += 64) /* one write per cache line */
+            b[i] += x;
+        __atomic_add_fetch(&g_mem_passes, 1, __ATOMIC_RELAXED);
+    }
+    free((void *)b);
+    return NULL;
+}
+
+static void *disk_writer(void *arg)
+{
+    const char *path = arg;
+    static char block[1 << 20];
+    memset(block, 0xA5, sizeof(block));
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd == -1) {
+        fprintf(stderr, "fault_injector: load: %s: %s\n", path, strerror(errno));
+        return NULL;
+    }
+    unsigned long in_file = 0;
+    while (!g_load_stop) {
+        if (write(fd, block, sizeof(block)) != (ssize_t)sizeof(block))
+            break;
+        g_disk_mb++;
+        if (++in_file % 4 == 0)
+            fsync(fd);
+        if (in_file >= 64) { /* keep the file at 64 MB */
+            lseek(fd, 0, SEEK_SET);
+            in_file = 0;
+        }
+    }
+    close(fd);
+    unlink(path);
+    return NULL;
+}
+
+static int load(unsigned seconds, const char *dir)
+{
+    static char path[512];
+    snprintf(path, sizeof(path), "%s/sp2k-load.tmp", dir);
+    pthread_t t[LOAD_THREADS + 1];
+    mark();
+    for (int i = 0; i < LOAD_THREADS; i++)
+        pthread_create(&t[i], NULL, mem_thrash, NULL);
+    pthread_create(&t[LOAD_THREADS], NULL, disk_writer, path);
+    printf("fault_injector: load for %u s: %d memory threads x %d MB, disk writer to %s\n", seconds, LOAD_THREADS,
+           LOAD_MB, path);
+    fflush(stdout);
+    sleep(seconds);
+    g_load_stop = 1;
+    for (int i = 0; i <= LOAD_THREADS; i++)
+        pthread_join(t[i], NULL);
+    mark();
+    printf("fault_injector: load done: %lu memory passes (%lu MB streamed), %lu MB written\n", g_mem_passes,
+           g_mem_passes * LOAD_MB, g_disk_mb);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) {
         fprintf(stderr, "usage: %s crash|freeze|thaw|kill <jointd|control_loop|watchdog|loopd|pid> [-s]\n"
-                        "       %s spin <seconds> [-s]\n", argv[0], argv[0]);
+                        "       %s spin <seconds> [-s]\n"
+                        "       %s load <seconds> [dir] [-s]\n", argv[0], argv[0], argv[0]);
         return 2;
     }
     bool sim = argc > 3 && strcmp(argv[argc - 1], "-s") == 0;
@@ -132,6 +210,8 @@ int main(int argc, char **argv)
         return signal_target("killed (SIGKILL)", SIGKILL, arg);
     if (strcmp(verb, "spin") == 0)
         return spin((unsigned)atoi(arg));
+    if (strcmp(verb, "load") == 0)
+        return load((unsigned)atoi(arg), argc > 3 && strcmp(argv[3], "-s") != 0 ? argv[3] : ".");
 
     fprintf(stderr, "fault_injector: unknown fault '%s'\n", verb);
     return 2;
