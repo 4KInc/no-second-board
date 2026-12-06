@@ -1,25 +1,34 @@
 #!/bin/sh
 # One comparison run, the same script on QNX and on Linux:
-#   sh compare-run.sh <idle|load> <seconds> [-s]
+#   sh compare-run.sh <idle|load> <seconds> [-i] [-s]
 #
 # Starts the stack fresh (fake servo until the joint is wired), arms it, lets it
 # settle for 5 s, then measures a window of <seconds>:
 #   idle  nothing else running
-#   load  fault_injector load: 4 ordinary-priority memory threads, unpinned,
-#         plus an SD-card writer (same program, same numbers on both kernels)
+#   load  fault_injector load: 4 ordinary-priority memory threads plus an
+#         SD-card writer (same program, same numbers on both kernels)
 # Writes results/<label>-<time>.json (ulreport) next to this script.
 #
 # The label says which kernel and which mode, read from the running system:
-#   qnx-<profile>           QNX 8.0
-#   linux-rt-<profile>      PREEMPT_RT kernel, boot settings as installed
-#   linux-rt-tuned-<profile> PREEMPT_RT + isolcpus=3 ... (rt-tune.sh on) + performance governor
-#   linux-std-<profile>     a non-RT Linux kernel (e.g. stock Raspberry Pi OS)
+#   qnx-<profile>             QNX 8.0, load unpinned (QNX places it anywhere, core 3 included)
+#   qnx-isolated-<profile>    QNX 8.0, -i: the load is pinned to cores 0-2, off the loop's
+#                             core. Only our load: QNX's own services still float (QNX 8
+#                             has no boot-time isolation without a custom boot image).
+#   linux-rt-<profile>        PREEMPT_RT kernel, boot settings as installed
+#   linux-rt-tuned-<profile>  PREEMPT_RT + isolcpus=3 irqaffinity=0-2 (rt-tune.sh on)
+#                             + performance governor
+#   linux-std-<profile>       a non-RT Linux kernel (e.g. stock Raspberry Pi OS)
 # -s: simulated GPIO and a 50 ms watchdog timeout (containers/VMs only).
 d=$(cd "$(dirname "$0")" && pwd)
-profile=${1:?usage: compare-run.sh <idle|load> <seconds> [-s]}
-secs=${2:?usage: compare-run.sh <idle|load> <seconds> [-s]}
-SIM=${3:-}
-case $profile in idle|load) ;; *) echo "profile must be idle or load"; exit 2 ;; esac
+usage() { echo "usage: compare-run.sh <idle|load> <seconds> [-i] [-s]"; exit 2; }
+profile=${1:-}; secs=${2:-}
+[ -n "$profile" ] && [ -n "$secs" ] || usage
+shift 2
+SIM=""; ISO=0
+for a in "$@"; do
+  case $a in -s) SIM=-s ;; -i) ISO=1 ;; *) usage ;; esac
+done
+case $profile in idle|load) ;; *) usage ;; esac
 
 if "$d"/loopctl status >/dev/null 2>&1; then
   echo "a stack is already running (on QNX: stop slm's watchdog, loopd, jointd, control_loop first)"; exit 1
@@ -27,8 +36,9 @@ fi
 
 govs=""
 case $(uname -s) in
-QNX) label=qnx ;;
+QNX) label=qnx; [ $ISO = 1 ] && label=qnx-isolated ;;
 Linux)
+  [ $ISO = 1 ] && { echo "-i is for QNX; on Linux isolation is a boot setting: rt-tune.sh on"; exit 2; }
   if uname -v | grep -q PREEMPT_RT; then label=linux-rt; else label=linux-std; fi
   if grep -qw "isolcpus=3" /proc/cmdline; then
     label=$label-tuned
@@ -61,7 +71,8 @@ sleep 5
 echo "== $label: ${secs} s window starts ($(uname -sr))"
 LP=""
 if [ "$profile" = load ]; then
-  "$d"/fault_injector load "$secs" "$d" $SIM & LP=$!
+  AV=""; [ $ISO = 1 ] && AV="-a 3"
+  "$d"/fault_injector load "$secs" "$d" $AV $SIM & LP=$!
 fi
 sleep "$secs"
 [ -n "$LP" ] && wait $LP

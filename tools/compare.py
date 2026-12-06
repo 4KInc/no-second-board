@@ -10,7 +10,7 @@ import glob
 import json
 import sys
 
-ORDER = ["qnx", "linux-rt-tuned", "linux-rt", "linux-std"]
+ORDER = ["qnx", "qnx-isolated", "linux-rt", "linux-rt-tuned", "linux-std"]
 
 
 def us(v):

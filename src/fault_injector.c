@@ -7,12 +7,15 @@
  *   fault_injector thaw   <target>   SIGCONT
  *   fault_injector kill   <target>   SIGKILL
  *   fault_injector spin   <seconds>  busy threads at FIFO 55 on cores 0, 1, 2 (never the loop's core 3)
- *   fault_injector load   <seconds> [dir]
+ *   fault_injector load   <seconds> [dir] [-a core]
  *                                    ordinary-priority background load, the same on QNX and Linux:
  *                                    4 unpinned threads streaming through 32 MB each (cache and
  *                                    memory-bus pressure) and 1 thread writing 1 MB blocks to
  *                                    <dir> (default .) with fsync every 4 MB (SD card + interrupts).
  *                                    Unpinned on purpose: each OS places them as it is configured.
+ *                                    -a core: pin every load thread to the other cores instead
+ *                                    (QNX's way to keep work off the loop's core; QNX 8 takes a
+ *                                    runmask of one CPU, so each thread gets one core).
  *
  * <target>: jointd | control_loop | watchdog | loopd | <pid>
  * (for a BSP driver pass its pid, e.g. from `pidin ar | grep i2c-dwc-rpi5`).
@@ -119,10 +122,17 @@ static int spin(unsigned seconds)
 #define LOAD_MB      32
 static volatile int g_load_stop;
 static volatile unsigned long g_mem_passes, g_disk_mb;
+static int g_load_cores[4], g_load_ncores; /* empty = unpinned */
+
+static void load_pin(int i)
+{
+    if (g_load_ncores)
+        ul_rt_pin_core((unsigned)g_load_cores[i % g_load_ncores]);
+}
 
 static void *mem_thrash(void *arg)
 {
-    (void)arg;
+    load_pin((int)(uintptr_t)arg);
     size_t n = (size_t)LOAD_MB << 20;
     volatile unsigned char *b = malloc(n);
     if (!b)
@@ -139,6 +149,7 @@ static void *mem_thrash(void *arg)
 static void *disk_writer(void *arg)
 {
     const char *path = arg;
+    load_pin(LOAD_THREADS);
     static char block[1 << 20];
     memset(block, 0xA5, sizeof(block));
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -163,17 +174,22 @@ static void *disk_writer(void *arg)
     return NULL;
 }
 
-static int load(unsigned seconds, const char *dir)
+static int load(unsigned seconds, const char *dir, int avoid)
 {
+    g_load_ncores = 0;
+    if (avoid >= 0)
+        for (int c = 0; c < 4; c++)
+            if (c != avoid)
+                g_load_cores[g_load_ncores++] = c;
     static char path[512];
     snprintf(path, sizeof(path), "%s/sp2k-load.tmp", dir);
     pthread_t t[LOAD_THREADS + 1];
     mark();
     for (int i = 0; i < LOAD_THREADS; i++)
-        pthread_create(&t[i], NULL, mem_thrash, NULL);
+        pthread_create(&t[i], NULL, mem_thrash, (void *)(uintptr_t)i);
     pthread_create(&t[LOAD_THREADS], NULL, disk_writer, path);
-    printf("fault_injector: load for %u s: %d memory threads x %d MB, disk writer to %s\n", seconds, LOAD_THREADS,
-           LOAD_MB, path);
+    printf("fault_injector: load for %u s: %d memory threads x %d MB, disk writer to %s, %s\n", seconds,
+           LOAD_THREADS, LOAD_MB, path, avoid >= 0 ? "pinned off the loop's core" : "unpinned");
     fflush(stdout);
     sleep(seconds);
     g_load_stop = 1;
@@ -190,7 +206,7 @@ int main(int argc, char **argv)
     if (argc < 3) {
         fprintf(stderr, "usage: %s crash|freeze|thaw|kill <jointd|control_loop|watchdog|loopd|pid> [-s]\n"
                         "       %s spin <seconds> [-s]\n"
-                        "       %s load <seconds> [dir] [-s]\n", argv[0], argv[0], argv[0]);
+                        "       %s load <seconds> [dir] [-a core] [-s]\n", argv[0], argv[0], argv[0]);
         return 2;
     }
     bool sim = argc > 3 && strcmp(argv[argc - 1], "-s") == 0;
@@ -210,8 +226,23 @@ int main(int argc, char **argv)
         return signal_target("killed (SIGKILL)", SIGKILL, arg);
     if (strcmp(verb, "spin") == 0)
         return spin((unsigned)atoi(arg));
-    if (strcmp(verb, "load") == 0)
-        return load((unsigned)atoi(arg), argc > 3 && strcmp(argv[3], "-s") != 0 ? argv[3] : ".");
+    if (strcmp(verb, "load") == 0) {
+        const char *dir = ".";
+        int avoid = -1;
+        for (int i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "-s") == 0)
+                continue;
+            if (strcmp(argv[i], "-a") == 0 && i + 1 < argc)
+                avoid = atoi(argv[++i]);
+            else
+                dir = argv[i];
+        }
+        if (avoid > 3) {
+            fprintf(stderr, "fault_injector: -a takes a core 0..3\n");
+            return 2;
+        }
+        return load((unsigned)atoi(arg), dir, avoid);
+    }
 
     fprintf(stderr, "fault_injector: unknown fault '%s'\n", verb);
     return 2;
