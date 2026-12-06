@@ -34,6 +34,8 @@ rearm() { # until outputs are on, up to 3 s
 mkdir -p "$d/results"
 out="$d/results/faults-$(uname -s | tr 'A-Z' 'a-z')-$servo-$(date +%Y%m%d-%H%M%S).json"
 tmp=/tmp/fault-campaign.lines; : > $tmp
+ALOG=/tmp/sp2k-ai_advisor.log   # slm appends each advisor start's sandbox report here
+alog0=$(cat $ALOG 2>/dev/null | wc -l)
 total=0; failed=0
 
 one() { # <label> <fault_injector fault args...>
@@ -79,6 +81,8 @@ rearm >/dev/null
   fi
   printf '  "faults": [\n'
   sed '$!s/$/,/; s/^/    /' $tmp
+  printf '  ],\n  "advisor_log": [\n'   # the advisor's sandbox and start lines during the campaign
+  tail -n +$((alog0 + 1)) $ALOG 2>/dev/null | grep -E '^\{"event": "(sandbox|start)"' | sed '$!s/$/,/; s/^/    /'
   printf '  ]\n}\n'
 } > "$out"
 echo "== $total faults, $failed not measured completely; wrote $out"

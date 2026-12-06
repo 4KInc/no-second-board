@@ -16,7 +16,7 @@ This project is the evidence for leaving the second board out. The AI ([`ai_advi
 
 The assessor is asking for freedom from interference in the ISO 26262 sense: evidence that a less trusted component (the AI) cannot cause a failure of a safety-relevant one (the loop) through timing and execution, through memory, or through the information it sends. Each row is a test we run and a file you can check.
 
-*Numbers in brackets are placeholders until the final runs are in; the measured results so far are in the sections below.*
+*Numbers in brackets are placeholders until the final runs are in. What is measured so far, row by row, and the file behind every number: [docs/evidence.md](docs/evidence.md).*
 
 | Interference the assessor worries about | How it is contained on QNX | Evidence | Result |
 |---|---|---|---|

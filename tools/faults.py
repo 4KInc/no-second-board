@@ -52,6 +52,11 @@ def main(paths):
             trip_txt = f"{len(trips)} of {len(ok)}" + (f' ({", ".join(reasons)})' if reasons else "")
             print(f"| {key} | {len(fs)} | {missed_txt} | {trip_txt} | {fmt([f.get('time_to_safe_ms') for f in trips])} "
                   f"| {fmt([f.get('recovery_ms') for f in ok])} | {len(fs) - len(ok)} |")
+        sb = [e for e in run.get("advisor_log", []) if e.get("event") == "sandbox"]
+        if sb:
+            print(f"\nAI advisor starts during the campaign: {sum(1 for e in sb if e.get('ok'))} of {len(sb)} reported the sandbox fully applied.")
+        elif "advisor_log" not in run:
+            print("\n(Advisor sandbox reports not saved in this run: the campaign saves them since E3.)")
         print()
 
 

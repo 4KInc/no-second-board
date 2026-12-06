@@ -63,6 +63,7 @@ test-host:
 	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_fake_servo tests/test_fake_servo.c src/fake_servo.c -lm
 	./build/host/test_fake_servo
 	sh tests/check_loop_rules.sh
+	python3 tools/claims.py
 
 clean:
 	rm -rf build
