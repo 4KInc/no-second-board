@@ -61,6 +61,19 @@
     <SLM:repair>restart</SLM:repair>
   </SLM:component>
 
+  <!-- The AI advisor: started as root only so it can sandbox itself
+       (ai_advisor -Z: uid 5210, group sp2k-advise, CPU budget, abilities
+       denied and locked) before it reads anything. It needs loopd (its only
+       output) and a saved calibration (advisor-demo.sh makes one). Nothing
+       depends on it: if it dies the stack does not notice, and slm restarts it. -->
+  <SLM:component name="ai_advisor">
+    <SLM:depend state="stateless">loopd</SLM:depend>
+    <SLM:command>/data/sp2k/advisor/bin/ai_advisor</SLM:command>
+    <SLM:args>-Z -q -l /data/sp2k/advisor/state/cal.txt</SLM:args>
+    <SLM:stdout iomode="a">/tmp/sp2k-ai_advisor.log</SLM:stdout>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
   <SLM:component name="control_loop">
     <SLM:depend state="stateless">jointd</SLM:depend>
     <SLM:command>/data/home/qnxuser/ul/control_loop</SLM:command>

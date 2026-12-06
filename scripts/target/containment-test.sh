@@ -34,6 +34,10 @@ adv_start() { "$A"/bin/ai_advisor -Z -S $((W - 10)) -l "$A/state/cal.txt" >> $LO
 rearm() { n=0; while [ $n -lt 30 ]; do "$d"/loopctl arm >/dev/null 2>&1; "$d"/loopctl status | grep -q '"outputs":"on"' && return; sleep 0.1; n=$((n + 1)); done; }
 
 [ -s "$A/state/cal.txt" ] || { echo "containment-test: no calibration in $A/state (run advisor-demo.sh first)"; exit 1; }
+# our slm runs the advisor normally: take it from slm for the test, give it back at the end
+SLMCTL=""
+[ -e /dev/sp2k/slm ] && slmctl -n /dev/sp2k/slm "listall" 2>/dev/null | grep -q ai_advisor && SLMCTL="slmctl -n /dev/sp2k/slm"
+[ -n "$SLMCTL" ] && { $SLMCTL "stop ai_advisor"; sleep 1; trap '$SLMCTL "start ai_advisor"' EXIT; }
 if [ "$(uname -s)" = QNX ]; then slay -f -Q ai_advisor 2>/dev/null; else pkill -x ai_advisor; fi
 sh "$d/advisor-install.sh" >/dev/null
 : > $LOG

@@ -25,7 +25,9 @@
  *                                    wait (1 ms polling, up to 5 s) for the process to die
  *                                    and for its replacement: a new pid in its shared-memory
  *                                    header (stack processes) or `path` opening again
- *                                    (drivers, -w: the new driver is serving). Prints one
+ *                                    (drivers, -w: the new driver is serving), or a new
+ *                                    process with the same program name (-p name: processes
+ *                                    with neither, e.g. ai_advisor). Prints one
  *                                    JSON line: fault time, death, back, recovery time (from
  *                                    the end of the fault: the signal for a crash or kill,
  *                                    the SIGKILL that ends a freeze), trip time (time to
@@ -48,6 +50,7 @@
 #include "ul_status.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -99,6 +102,43 @@ static int signal_target(const char *verb, int sig, const char *target)
     return 0;
 }
 
+/* pid of a running process whose program is `name` (basename), other than
+ * `not`: QNX /proc/<pid>/exefile, Linux /proc/<pid>/comm. 0 if none. */
+static pid_t pid_by_name(const char *name, pid_t not)
+{
+    DIR *dir = opendir("/proc");
+    if (!dir)
+        return 0;
+    struct dirent *e;
+    pid_t found = 0;
+    while (!found && (e = readdir(dir)) != NULL) {
+        if (!isdigit((unsigned char)e->d_name[0]))
+            continue;
+        pid_t p = (pid_t)atoi(e->d_name);
+        if (p == not)
+            continue;
+        char path[64], buf[256] = "";
+#if defined(__QNXNTO__)
+        snprintf(path, sizeof(path), "/proc/%d/exefile", (int)p);
+#else
+        snprintf(path, sizeof(path), "/proc/%d/comm", (int)p);
+#endif
+        FILE *f = fopen(path, "r");
+        if (!f)
+            continue;
+        if (fgets(buf, sizeof(buf), f)) {
+            buf[strcspn(buf, "\n")] = '\0';
+            const char *b = strrchr(buf, '/');
+            b = b ? b + 1 : buf;
+            if (strcmp(b, name) == 0)
+                found = p;
+        }
+        fclose(f);
+    }
+    closedir(dir);
+    return found;
+}
+
 static void sleep_ms(unsigned ms)
 {
     struct timespec ts = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000L };
@@ -114,10 +154,10 @@ static bool alive(pid_t pid)
 static int measured_fault(int argc, char **argv)
 {
     if (argc < 4) {
-        fprintf(stderr, "usage: fault_injector fault <crash|freeze|kill> <target> [-w path] [-h hold_ms] [-n name] [-s]\n");
+        fprintf(stderr, "usage: fault_injector fault <crash|freeze|kill> <target> [-w path | -p progname] [-h hold_ms] [-n name] [-s]\n");
         return 2;
     }
-    const char *kind = argv[2], *target = argv[3], *path = NULL, *name = target;
+    const char *kind = argv[2], *target = argv[3], *path = NULL, *name = target, *pname = NULL;
     unsigned hold_ms = 500;
     for (int i = 4; i < argc; i++) {
         if (strcmp(argv[i], "-w") == 0 && i + 1 < argc)
@@ -126,6 +166,8 @@ static int measured_fault(int argc, char **argv)
             hold_ms = (unsigned)atoi(argv[++i]);
         else if (strcmp(argv[i], "-n") == 0 && i + 1 < argc)
             name = argv[++i];
+        else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc)
+            pname = name = argv[++i];
     }
     int sig = strcmp(kind, "crash") == 0 ? SIGSEGV : strcmp(kind, "freeze") == 0 ? SIGSTOP
             : strcmp(kind, "kill") == 0 ? SIGKILL : 0;
@@ -168,7 +210,13 @@ static int measured_fault(int argc, char **argv)
             sleep_ms(1);
     }
     for (unsigned i = 0; i < 5000 && t_dead && !t_back; i++) {
-        if (path) {
+        if (pname) {
+            pid_t p = pid_by_name(pname, pid);
+            if (p > 0 && alive(p)) {
+                t_back = ul_now_ns();
+                new_pid = p;
+            }
+        } else if (path) {
             int fd = open(path, O_RDONLY);
             if (fd >= 0) {
                 close(fd);

@@ -10,8 +10,8 @@
 # turns it into the README table.
 #
 # Faults (QNX): jointd crash and freeze; I2C bus 1 driver crash and freeze;
-# rpi_gpio (BSP GPIO resource manager) crash; control_loop kill; and, once
-# ai_advisor runs under our slm, its crash and freeze.
+# rpi_gpio (BSP GPIO resource manager) crash; control_loop kill; ai_advisor
+# (sandboxed, run by our slm) crash and freeze.
 set -u
 d=$(cd "$(dirname "$0")" && pwd)
 reps=${1:-10}; servo=${2:-fake}
@@ -64,8 +64,8 @@ while [ $i -le $reps ]; do
   one "rpi_gpio crash" crash  "$(gpio_pid)" -w /dev/gpio -n rpi_gpio
   one "control_loop kill" kill control_loop
   if [ -n "$(adv_pid)" ]; then
-    one "ai_advisor crash"  crash  "$(adv_pid)" -n ai_advisor
-    one "ai_advisor freeze" freeze "$(adv_pid)" -n ai_advisor
+    one "ai_advisor crash"  crash  "$(adv_pid)" -p ai_advisor
+    one "ai_advisor freeze" freeze "$(adv_pid)" -p ai_advisor
   fi
   i=$((i + 1))
 done

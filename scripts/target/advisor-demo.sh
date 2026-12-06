@@ -34,6 +34,10 @@ snap() { say "   setpoint $(cur_sp) deg, joint at $(pos) mdeg"; say "   advise $
 : > "$out"
 say "== advisor demo, $(uname -sr), $(date)"
 sh "$d/advisor-install.sh" >/dev/null
+# our slm runs the advisor normally: take it from slm for the test, give it back at the end
+SLMCTL=""
+[ -e /dev/sp2k/slm ] && slmctl -n /dev/sp2k/slm "listall" 2>/dev/null | grep -q ai_advisor && SLMCTL="slmctl -n /dev/sp2k/slm"
+[ -n "$SLMCTL" ] && { $SLMCTL "stop ai_advisor"; sleep 1; trap '$SLMCTL "start ai_advisor"' EXIT; }
 slay -f -Q ai_advisor 2>/dev/null || pkill -x ai_advisor 2>/dev/null
 "$d"/fault_injector fake none >/dev/null
 rearm
