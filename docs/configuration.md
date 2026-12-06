@@ -91,3 +91,7 @@ Groups: `sp2k-op` (gid 5201) and `sp2k-advise` (gid 5202), created by [`advise-g
 
 The same on both, by file permissions and uid: the shared memory is root-owned 0644 (opening it for writing `EACCES`; making its own read-only mapping writable `EACCES`), loopd's raw setpoint and arm nodes refuse it (`EACCES`), it cannot signal the stack (`kill` `EPERM`), and `RLIMIT_AS` 64 MB stops a large allocation (`ENOMEM`).
 
+
+## Priority inheritance through loopd (QNX)
+
+loopd runs at priority 65, but on QNX a server thread runs at the priority of the client whose message it is handling. The kernel trace in [`results/pi-trace-qnx-20261206-142443.md`](../results/pi-trace-qnx-20261206-142443.md) (raw `.kev.gz` beside it; [`scripts/pi-trace.sh`](../scripts/pi-trace.sh) captures and decodes it) shows loopd's thread at **20** while serving the sandboxed advisor's HOLD (the advisor is `SCHED_SPORADIC` 20) and at **50** while serving a root client at 50. So the advisor cannot get work done in loopd above its own priority: its requests queue behind everything the stack does at 65-81. Each call is three messages (open, read or write, close); the advisor's HOLD write took 66 us from send to reply.
