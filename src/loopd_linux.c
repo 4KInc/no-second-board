@@ -6,8 +6,10 @@
  *   loopctl status        loopctl setpoint        loopctl setpoint 45        loopctl arm
  *
  * Request "<node>\n" or "<node> <text>\n"; reply "<errno> <text>".
- * Writes (setpoint, arm) are accepted from root or loopd's own user only, like
- * the 0664/0220 modes of the QNX nodes. The logic is in loopd_core.c.
+ * Every request is checked with loopd_core_may() against the peer's uid, gid
+ * and supplementary groups (SO_PEERCRED, SO_PEERGROUPS): the same owner, group
+ * and mode table the QNX resource manager enforces on open. A refused request
+ * gets EACCES, as the QNX open() does. The logic is in loopd_core.c.
  */
 #include "loopd_core.h"
 #include "os.h"
@@ -57,17 +59,21 @@ static void serve(int fd)
         *arg++ = '\0';
     enum loopd_node node = loopd_node_by_name(req);
     if (node == LOOPD_NONE) {
-        reply(fd, ENOENT, "nodes: status, setpoint, arm\n");
+        reply(fd, ENOENT, "nodes: status, setpoint, arm, advise\n");
         return;
     }
     bool is_write = arg || node == LOOPD_ARM;
+    struct ucred cr;
+    socklen_t len = sizeof(cr);
+    gid_t groups[64];
+    socklen_t glen = sizeof(groups);
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0 ||
+        getsockopt(fd, SOL_SOCKET, SO_PEERGROUPS, groups, &glen) != 0 ||
+        !loopd_core_may(node, is_write, cr.uid, cr.gid, groups, (int)(glen / sizeof(gid_t)))) {
+        reply(fd, EACCES, NULL);
+        return;
+    }
     if (is_write) {
-        struct ucred cr;
-        socklen_t len = sizeof(cr);
-        if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0 || (cr.uid != 0 && cr.uid != getuid())) {
-            reply(fd, EACCES, NULL);
-            return;
-        }
         if (node == LOOPD_STATUS) {
             reply(fd, EBADF, NULL);
             return;

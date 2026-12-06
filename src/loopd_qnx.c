@@ -5,6 +5,12 @@
  *   /dev/loop/setpoint  read: current setpoint in degrees
  *                       write: new setpoint in degrees (0..180), e.g. `echo 45 > /dev/loop/setpoint`
  *   /dev/loop/arm       write anything: ask the watchdog to re-arm (turn outputs back on)
+ *   /dev/loop/advise    write HOLD or BACKOFF <deg> (the AI advisor's only path); read: counters
+ *
+ * Owner, group and mode of each node come from loopd_core_access(); the
+ * resource manager library checks them against the client's credentials
+ * (including supplementary groups) when the node is opened, so a client
+ * without the right refuses at open().
  *
  * The logic is in loopd_core.c (shared with the Linux front end). The loop
  * rate-limits every setpoint change itself, so a jump written here never snaps
@@ -25,16 +31,13 @@
 #include <sys/resmgr.h>
 #include <unistd.h>
 
-static iofunc_attr_t g_attr_status, g_attr_setpoint, g_attr_arm;
+static iofunc_attr_t g_attr[LOOPD_NODES];
 
 static enum loopd_node node_of(iofunc_ocb_t *ocb)
 {
-    if (ocb->attr == &g_attr_status)
-        return LOOPD_STATUS;
-    if (ocb->attr == &g_attr_setpoint)
-        return LOOPD_SETPOINT;
-    if (ocb->attr == &g_attr_arm)
-        return LOOPD_ARM;
+    for (int i = 0; i < LOOPD_NODES; i++)
+        if (ocb->attr == &g_attr[i])
+            return (enum loopd_node)i;
     return LOOPD_NONE;
 }
 
@@ -124,15 +127,17 @@ int main(int argc, char **argv)
     rattr.nparts_max = 1;
     rattr.msg_max_size = 2048;
 
-    struct { const char *path; iofunc_attr_t *attr; mode_t mode; } nodes[] = {
-        { "/dev/loop/status", &g_attr_status, 0444 },
-        { "/dev/loop/setpoint", &g_attr_setpoint, 0664 },
-        { "/dev/loop/arm", &g_attr_arm, 0220 },
-    };
-    for (unsigned i = 0; i < sizeof(nodes) / sizeof(nodes[0]); i++) {
-        iofunc_attr_init(nodes[i].attr, S_IFNAM | nodes[i].mode, NULL, NULL);
-        if (resmgr_attach(dpp, &rattr, nodes[i].path, _FTYPE_ANY, 0, &cf, &iof, nodes[i].attr) == -1) {
-            fprintf(stderr, "loopd: resmgr_attach %s: %s\n", nodes[i].path, strerror(errno));
+    for (int i = 0; i < LOOPD_NODES; i++) {
+        mode_t mode;
+        gid_t gid;
+        loopd_core_access((enum loopd_node)i, &mode, &gid);
+        iofunc_attr_init(&g_attr[i], S_IFNAM | mode, NULL, NULL);
+        g_attr[i].uid = 0;
+        g_attr[i].gid = gid;
+        char path[64];
+        snprintf(path, sizeof(path), "/dev/loop/%s", loopd_node_names[i]);
+        if (resmgr_attach(dpp, &rattr, path, _FTYPE_ANY, 0, &cf, &iof, &g_attr[i]) == -1) {
+            fprintf(stderr, "loopd: resmgr_attach %s: %s\n", path, strerror(errno));
             return 1;
         }
     }
@@ -142,7 +147,7 @@ int main(int argc, char **argv)
 
     dispatch_context_t *ctp = dispatch_context_alloc(dpp);
     if (!ctp) { perror("loopd: dispatch_context_alloc"); return 1; }
-    printf("loopd: /dev/loop/{status,setpoint,arm}, core %u, SCHED_FIFO %d, setpoint %d mdeg\n", core, prio,
+    printf("loopd: /dev/loop/{status,setpoint,arm,advise}, core %u, SCHED_FIFO %d, setpoint %d mdeg\n", core, prio,
            loopd_core_setpoint_mdeg());
     fflush(stdout);
 

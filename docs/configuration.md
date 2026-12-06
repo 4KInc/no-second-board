@@ -59,3 +59,16 @@ Each side uses its own natural timing primitive: a timer pulse on a private chan
 Temperature and throttling are read only outside the window: reading them during it raised the loop's worst wake-up on QNX idle from 24-29 us to 50-53 us (a firmware mailbox call). The throttle word's sticky bits (16-19, "has occurred since boot") still show any under-voltage, clock capping or throttling that happened during the window, and a run where one was newly set is marked invalid. QNX's `vcgencmd get_throttled` returns the same firmware word as on Linux; we have not seen a bit set on either kernel, because the board has not throttled.
 
 Loads: `load` = 4 ordinary-priority threads each streaming over 32 MB plus a writer putting 1 MB blocks on the SD card; `mem` and `disk` = each half alone; `soak` = hours of the memory-only load (the half that causes almost all of the slowdown; the SD writer wrote 1,388 MB in a 60 s window, `results/qnx-disk-20261206-180852.json`, which at that rate is about 660 GB over 8 hours), or `soak <hours> full` for both halves.
+
+## Who may command the joint
+
+loopd is the only way in, with one access table for both kernels ([`include/loopd_core.h`](../include/loopd_core.h)). On QNX the resource manager library checks it when a node is opened; on Linux loopd checks it against the socket peer's uid, gid and supplementary groups.
+
+| Node | Mode, owner:group | Who |
+|---|---|---|
+| `status` | 0444 root:root | anyone reads |
+| `setpoint` | 0664 root:sp2k-op | anyone reads; root and the operator group write any setpoint |
+| `arm` | 0200 root:root | root only |
+| `advise` | 0660 root:sp2k-advise | root and the advisor group: `HOLD`, or `BACKOFF <deg>` within 5 deg of the HOLD point, at most 3 at once and 10 per second |
+
+Groups: `sp2k-op` (gid 5201) and `sp2k-advise` (gid 5202), created by [`advise-groups.sh`](../scripts/target/advise-groups.sh); the advisor runs as uid 5210. [`access-test.sh`](../scripts/target/access-test.sh) tries every operation as root, an operator, the advisor and an unrelated user and records the exact error each gets (`results/access-*.json`).
