@@ -54,6 +54,8 @@ test-host:
 	./build/host/test_loop_logic
 	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_joint_conv tests/test_joint_conv.c src/joint_conv.c
 	./build/host/test_joint_conv
+	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_advisor_model tests/test_advisor_model.c src/advisor_model.c -lm
+	./build/host/test_advisor_model
 	sh tests/check_loop_rules.sh
 
 clean:
