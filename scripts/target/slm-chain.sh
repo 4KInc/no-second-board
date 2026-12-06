@@ -21,16 +21,8 @@ wait_new() { # <old pid> <pid function args...>: wait up to 5 s for a different 
   echo none
 }
 
-# --- 1. hand over
-if [ ! -e /dev/sp2k/slm ]; then
-  echo "slm-chain: handing bus 1's driver and the stack to our slm"
-  p=$(drv_pid); [ -n "$p" ] && kill -9 "$p"
-  slay -f -Q watchdog loopd jointd control_loop 2>/dev/null
-  rm -f $SHM /tmp/sp2k-*.log
-  slm -n /dev/sp2k/slm -R 120/min -V "$d/sp2k-slm.xml" </dev/null >/tmp/sp2k-slm.log 2>&1 &
-  n=0; while [ ! -e /dev/shmem/sp2k_samples ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
-  sleep 1
-fi
+# --- 1. hand over (slm-start.sh: bus 1's driver, rpi_gpio and the stack)
+[ -e /dev/sp2k/slm ] || sh "$d/slm-start.sh"
 $CTL "listall -v"
 arm; sleep 1; stat "armed"
 

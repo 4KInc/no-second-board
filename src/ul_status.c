@@ -83,6 +83,7 @@ void ul_snapshot_take(const struct ul_views *v, struct ul_snapshot *s)
         s->trips = atomic_load(&v->sup->trips);
         s->arms = atomic_load(&v->sup->arms);
         s->arm_refused = atomic_load(&v->sup->arm_refused);
+        s->trip_ns = atomic_load(&v->sup->trip_ns);
         s->pid_watchdog = atomic_load(&v->sup->hdr.pid);
     }
     if (v->spt) {
@@ -102,7 +103,7 @@ int ul_snapshot_json(const struct ul_snapshot *s, char *buf, size_t n)
     return snprintf(buf, n,
                     "{\"cycles\":%llu,\"missed\":%llu,\"degraded\":%llu,\"safe_requests\":%llu,\"hb_fail\":%llu,"
                     "\"wake_max_us\":%llu,\"wake_p99_us\":%u,\"wake_p999_us\":%u,\"work_max_us\":%llu,\"run_s\":%llu,"
-                    "\"outputs\":\"%s\",\"last_trip\":\"%s\",\"trips\":%llu,\"arms\":%llu,\"arm_refused\":%llu,"
+                    "\"outputs\":\"%s\",\"last_trip\":\"%s\",\"trips\":%llu,\"trip_ns\":%llu,\"arms\":%llu,\"arm_refused\":%llu,"
                     "\"setpoint_mdeg\":%d,\"ref_mdeg\":%d,\"pos_mdeg\":%d,\"current_ma\":%s,\"sample_age_us\":%s%llu,"
                     "\"pid\":{\"control_loop\":%d,\"jointd\":%d,\"watchdog\":%d,\"loopd\":%d}}\n",
                     (unsigned long long)s->cycles, (unsigned long long)s->misses, (unsigned long long)s->degraded,
@@ -110,7 +111,7 @@ int ul_snapshot_json(const struct ul_snapshot *s, char *buf, size_t n)
                     (unsigned long long)(s->wake_max_ns / 1000), s->wake_p99_us, s->wake_p999_us,
                     (unsigned long long)(s->work_max_ns / 1000), (unsigned long long)(s->run_ns / 1000000000ull),
                     s->oe_on ? "on" : "safe", ul_trip_name(s->last_trip), (unsigned long long)s->trips,
-                    (unsigned long long)s->arms, (unsigned long long)s->arm_refused, s->setpoint_mdeg, s->ref_mdeg,
+                    (unsigned long long)s->trip_ns, (unsigned long long)s->arms, (unsigned long long)s->arm_refused, s->setpoint_mdeg, s->ref_mdeg,
                     s->pos_mdeg, cur, s->have_sample ? "" : "-",
                     (unsigned long long)(s->have_sample ? s->sample_age_ns / 1000 : 1), s->pid_loop, s->pid_jointd,
                     s->pid_watchdog, s->pid_loopd);

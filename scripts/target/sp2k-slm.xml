@@ -22,6 +22,17 @@
     <SLM:repair>restart</SLM:repair>
   </SLM:component>
 
+  <!-- The BSP's GPIO resource manager (/dev/gpio), started as post_startup.sh
+       does. Our stack does not use it (the loop drives its pins through the RP1
+       registers directly); it is here so a crash of it is restarted, which the
+       fault campaign tests. -->
+  <SLM:component name="rpi_gpio">
+    <SLM:command>/system/bin/rpi_gpio</SLM:command>
+    <SLM:args>-u 522:522</SLM:args>
+    <SLM:waitfor wait="pathname" polltime="1:2000">/dev/gpio</SLM:waitfor>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
   <!-- Owns OE: safe from its first instant, and latched safe again if it restarts. -->
   <SLM:component name="watchdog">
     <SLM:command>/data/home/qnxuser/ul/watchdog</SLM:command>

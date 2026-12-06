@@ -23,7 +23,7 @@ struct ul_snapshot {
     unsigned wake_p99_us, wake_p999_us;
     bool oe_on;
     unsigned last_trip;
-    uint64_t trips, arms, arm_refused;
+    uint64_t trips, arms, arm_refused, trip_ns;
     int32_t setpoint_mdeg, ref_mdeg, pos_mdeg, current_ma;
     uint64_t sample_age_ns;
     int32_t pid_loop, pid_jointd, pid_watchdog, pid_loopd;

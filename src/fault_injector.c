@@ -19,6 +19,20 @@
  *                                    (QNX's way to keep work off the loop's core; QNX 8 takes a
  *                                    runmask of one CPU, so each thread gets one core).
  *
+ *   fault_injector fault <crash|freeze|kill> <target> [-w path] [-h hold_ms] [-n name]
+ *                                    one measured fault for the fault campaign: snapshot,
+ *                                    marker + signal, then (freeze) hold and SIGKILL, then
+ *                                    wait (1 ms polling, up to 5 s) for the process to die
+ *                                    and for its replacement: a new pid in its shared-memory
+ *                                    header (stack processes) or `path` opening again
+ *                                    (drivers, -w: the new driver is serving). Prints one
+ *                                    JSON line: fault time, death, back, recovery time (from
+ *                                    the end of the fault: the signal for a crash or kill,
+ *                                    the SIGKILL that ends a freeze), trip time (time to
+ *                                    safe), and the loop's missed and degraded cycles
+ *                                    across the fault. All times are CLOCK_MONOTONIC on
+ *                                    this machine, polled every 1 ms.
+ *
  * <target>: jointd | control_loop | watchdog | loopd | <pid>
  * (for a BSP driver pass its pid, e.g. from `pidin ar | grep i2c-dwc-rpi5`).
  * Add -s as the last argument to simulate the marker pin.
@@ -36,6 +50,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 static struct rp1_gpio g_gpio;
@@ -76,6 +91,138 @@ static int signal_target(const char *verb, int sig, const char *target)
     }
     printf("fault_injector: %s %s (pid %d), marker toggled\n", verb, target, (int)pid);
     return 0;
+}
+
+static void sleep_ms(unsigned ms)
+{
+    struct timespec ts = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000L };
+    nanosleep(&ts, NULL);
+}
+
+static bool alive(pid_t pid)
+{
+    return kill(pid, 0) == 0 || errno != ESRCH;
+}
+
+/* One measured fault (the fault campaign's unit). */
+static int measured_fault(int argc, char **argv)
+{
+    if (argc < 4) {
+        fprintf(stderr, "usage: fault_injector fault <crash|freeze|kill> <target> [-w path] [-h hold_ms] [-n name] [-s]\n");
+        return 2;
+    }
+    const char *kind = argv[2], *target = argv[3], *path = NULL, *name = target;
+    unsigned hold_ms = 500;
+    for (int i = 4; i < argc; i++) {
+        if (strcmp(argv[i], "-w") == 0 && i + 1 < argc)
+            path = argv[++i];
+        else if (strcmp(argv[i], "-h") == 0 && i + 1 < argc)
+            hold_ms = (unsigned)atoi(argv[++i]);
+        else if (strcmp(argv[i], "-n") == 0 && i + 1 < argc)
+            name = argv[++i];
+    }
+    int sig = strcmp(kind, "crash") == 0 ? SIGSEGV : strcmp(kind, "freeze") == 0 ? SIGSTOP
+            : strcmp(kind, "kill") == 0 ? SIGKILL : 0;
+    if (!sig) {
+        fprintf(stderr, "fault_injector: fault kind %s: crash, freeze or kill\n", kind);
+        return 2;
+    }
+    pid_t pid = resolve(target);
+    if (pid <= 0) {
+        fprintf(stderr, "fault_injector: %s is not running\n", target);
+        return 1;
+    }
+    bool loop_target = strcmp(target, "control_loop") == 0;
+
+    struct ul_views v0 = { 0 };
+    ul_views_attach(&v0);
+    struct ul_snapshot s0;
+    ul_snapshot_take(&v0, &s0);
+
+    uint64_t t_fault = ul_now_ns();
+    mark();
+    if (kill(pid, sig) != 0) {
+        fprintf(stderr, "fault_injector: %s %s (%d): %s\n", kind, target, (int)pid, strerror(errno));
+        return 1;
+    }
+    uint64_t t_kill = 0;
+    if (sig == SIGSTOP) {
+        /* a hang is not a death: nothing restarts a frozen process by itself;
+         * the campaign ends the hang after hold_ms, the way a supervisor would */
+        sleep_ms(hold_ms);
+        t_kill = ul_now_ns();
+        kill(pid, SIGKILL);
+    }
+    uint64_t t_dead = 0, t_back = 0;
+    pid_t new_pid = 0;
+    for (unsigned i = 0; i < 5000 && !t_dead; i++) {
+        if (!alive(pid))
+            t_dead = ul_now_ns();
+        else
+            sleep_ms(1);
+    }
+    for (unsigned i = 0; i < 5000 && t_dead && !t_back; i++) {
+        if (path) {
+            int fd = open(path, O_RDONLY);
+            if (fd >= 0) {
+                close(fd);
+                t_back = ul_now_ns();
+            }
+        } else {
+            pid_t p = resolve(target);
+            if (p > 0 && p != pid && alive(p)) {
+                t_back = ul_now_ns();
+                new_pid = p;
+            }
+        }
+        if (!t_back)
+            sleep_ms(1);
+    }
+    sleep_ms(300); /* let the stack settle before reading the counters */
+    struct ul_views v1 = { 0 };
+    ul_views_attach(&v1); /* fresh: a restarted process maps new objects */
+    struct ul_snapshot s1;
+    ul_snapshot_take(&v1, &s1);
+
+    bool tripped = s1.trips > s0.trips && s1.trip_ns >= t_fault;
+    printf("{\"fault\": \"%s\", \"target\": \"%s\", \"pid\": %d, \"new_pid\": %d, \"t_fault_ns\": %llu, ",
+           kind, name, (int)pid, (int)new_pid, (unsigned long long)t_fault);
+    if (sig == SIGSTOP)
+        printf("\"hold_ms\": %u, \"ended_by\": \"SIGKILL after the hold\", ", hold_ms);
+    else
+        printf("\"hold_ms\": null, ");
+    printf("\"dead_after_ms\": ");
+    if (t_dead)
+        printf("%.1f, ", (t_dead - t_fault) / 1e6);
+    else
+        printf("null, ");
+    printf("\"back_after_ms\": ");
+    if (t_back)
+        printf("%.1f, ", (t_back - t_fault) / 1e6);
+    else
+        printf("null, ");
+    /* recovery: from the end of the fault to the replacement serving */
+    uint64_t t_end = t_kill ? t_kill : t_fault;
+    printf("\"recovery_ms\": ");
+    if (t_back)
+        printf("%.1f, ", (t_back - t_end) / 1e6);
+    else
+        printf("null, ");
+    printf("\"tripped\": %s, \"trip_reason\": \"%s\", \"time_to_safe_ms\": ", tripped ? "true" : "false",
+           tripped ? ul_trip_name(s1.last_trip) : "");
+    if (tripped)
+        printf("%.3f, ", (s1.trip_ns - t_fault) / 1e6);
+    else
+        printf("null, ");
+    if (loop_target)
+        printf("\"loop_restarted\": true, \"missed\": null, \"degraded\": null, ");
+    else
+        printf("\"loop_restarted\": false, \"missed\": %lld, \"degraded\": %lld, ",
+               (long long)(s1.misses - s0.misses), (long long)(s1.degraded - s0.degraded));
+    printf("\"cycles_across\": %lld, \"outputs_after\": \"%s\"}\n",
+           loop_target ? (long long)s1.cycles : (long long)(s1.cycles - s0.cycles), s1.oe_on ? "on" : "safe");
+    (void)t_kill;
+    return t_back ? 0 : 3;
 }
 
 #define SPIN_PRIO    55 /* above jointd, loopd and the AI; below the loop (60) and watchdog (61) */
@@ -240,6 +387,8 @@ int main(int argc, char **argv)
         return signal_target("killed (SIGKILL)", SIGKILL, arg);
     if (strcmp(verb, "spin") == 0)
         return spin((unsigned)atoi(arg));
+    if (strcmp(verb, "fault") == 0)
+        return measured_fault(argc, argv);
     if (strcmp(verb, "load") == 0) {
         const char *dir = ".";
         int avoid = -1, kind = LOAD_ALL;

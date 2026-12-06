@@ -45,3 +45,21 @@ Temperature, clock and throttling are read with `vcgencmd`, the firmware's own t
 - These windows are short: the maximum rests on few samples. Longer runs, an overnight run, the Linux results and logic-analyzer timing captures are in progress.
 
 Every row comes from a file in [`results/`](results/); `python3 tools/compare.py` rebuilds the table.
+
+## Fault campaign: QNX 8.0, fake servo
+
+60 scripted faults (10 rounds of 6) while the loop runs armed, one at a time, each marked on the marker pin. A crash is `SIGSEGV`, a kill `SIGKILL`; a freeze is `SIGSTOP` held 500 ms and then ended with `SIGKILL` (nothing restarts a hung process by itself). Our own SLM instance restarts whatever died. [`scripts/target/fault-campaign.sh`](scripts/target/fault-campaign.sh) runs it; `python3 tools/faults.py` builds this table from [`results/faults-qnx-fake-20261206-190433.json`](results/faults-qnx-fake-20261206-190433.json).
+
+| Fault | Injected | Loop missed deadlines | Outputs cut (trip reason) | Time to safe, ms (median / max) | Recovery, ms (median / max) | Not measured |
+|---|---:|---:|---|---:|---:|---:|
+| jointd crash | 10 | 0 | 0 of 10 | - | 3.2 / 3.5 | 0 |
+| jointd freeze | 10 | 0 | 10 of 10 (loop requested safe) | 52.6 / 53.4 | 2.1 / 2.1 | 0 |
+| i2c-dwc-rpi5 crash | 10 | 0 | 0 of 10 | - | 3.3 / 3.5 | 0 |
+| i2c-dwc-rpi5 freeze | 10 | 0 | 0 of 10 | - | 2.0 / 2.0 | 0 |
+| rpi_gpio crash | 10 | 0 | 0 of 10 | - | 3.4 / 3.6 | 0 |
+| control_loop kill | 10 | n/a (the loop itself was killed) | 10 of 10 (heartbeat lost) | 6.8 / 7.1 | 2.7 / 3.5 | 0 |
+
+- The loop missed no deadline in any of the 50 faults it survived. Killing the loop itself is caught by the watchdog, which cut the outputs within 7.1 ms every time.
+- A frozen joint driver means the loop stops getting fresh samples; it asks for safe outputs after about 50 ms, every time. A crash of the joint driver is restarted (about 3 ms) before the samples go stale, so the outputs stay on.
+- I2C bus driver and BSP GPIO resource manager faults do not reach the loop. With the fake servo the joint driver does not use the I2C bus, so these rows show isolation and restart, not how the joint recovers; the campaign is repeated on the real joint.
+- Times are software timestamps on `CLOCK_MONOTONIC`, polled every 1 ms; "time to safe" is the watchdog's own trip timestamp minus the fault's. The logic-analyzer captures of the marker pin and OE are the external check (in progress).
