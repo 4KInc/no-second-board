@@ -1,57 +1,38 @@
 /*
- * ulstat: print the loop's counters once a second (read-only view of shared memory).
- *   ulstat         live view until Ctrl-C
+ * ulstat: print the stack's counters (read-only view of the shared objects,
+ * independent of loopd, so it still works while loopd is being crashed).
+ *   ulstat         live view, one line a second, until Ctrl-C
  *   ulstat -1      one line and exit
+ *   ulstat -j      one line of JSON and exit
  */
-#include "ul_shm.h"
+#include "ul_status.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
-static unsigned percentile_us(struct ul_shm *s, double q)
-{
-    uint64_t total = 0;
-    for (unsigned i = 0; i <= UL_HIST_US; i++)
-        total += atomic_load(&s->stats.hist_wake_us[i]);
-    if (total == 0)
-        return 0;
-    uint64_t want = (uint64_t)(q * (double)total);
-    uint64_t acc = 0;
-    for (unsigned i = 0; i <= UL_HIST_US; i++) {
-        acc += atomic_load(&s->stats.hist_wake_us[i]);
-        if (acc >= want)
-            return i;
-    }
-    return UL_HIST_US;
-}
-
 int main(int argc, char **argv)
 {
     bool once = argc > 1 && strcmp(argv[1], "-1") == 0;
-    struct ul_shm *s = ul_shm_open(false);
-    if (!s) {
-        perror("ulstat: shared memory (is the stack running?)");
+    bool json = argc > 1 && strcmp(argv[1], "-j") == 0;
+    struct ul_views v = { 0 };
+    ul_views_attach(&v);
+    if (!v.cmd && !v.smp && !v.sup && !v.spt) {
+        fprintf(stderr, "ulstat: no shared objects (is the stack running?)\n");
         return 1;
     }
+    char line[1024];
     for (;;) {
-        struct ul_sample smp = { 0 };
-        bool ok = ul_sample_read(&s->sample, &smp, 8);
-        uint64_t now = ul_now_ns();
-        printf("cycles %llu  missed %llu  degraded %llu  safe-entries %llu  OE %s  "
-               "wake max %llu us p99 %u us  work max %llu us  sample age %s%llu us  pos %d.%03d deg  %d mA\n",
-               (unsigned long long)atomic_load(&s->stats.cycles),
-               (unsigned long long)atomic_load(&s->stats.misses),
-               (unsigned long long)atomic_load(&s->stats.degraded),
-               (unsigned long long)atomic_load(&s->stats.safe_entries),
-               atomic_load(&s->oe_safe) ? "safe" : "on",
-               (unsigned long long)(atomic_load(&s->stats.wake_max_ns) / 1000),
-               percentile_us(s, 0.99),
-               (unsigned long long)(atomic_load(&s->stats.work_max_ns) / 1000),
-               ok ? "" : "n/a ", ok && now > smp.t_ns ? (unsigned long long)((now - smp.t_ns) / 1000) : 0ull,
-               smp.pos_mdeg / 1000, (smp.pos_mdeg < 0 ? -smp.pos_mdeg : smp.pos_mdeg) % 1000, smp.current_ma);
+        ul_views_attach(&v); /* pick up objects created since */
+        struct ul_snapshot s;
+        ul_snapshot_take(&v, &s);
+        if (json)
+            ul_snapshot_json(&s, line, sizeof(line));
+        else
+            ul_snapshot_line(&s, line, sizeof(line));
+        fputs(line, stdout);
         fflush(stdout);
-        if (once)
+        if (once || json)
             return 0;
         sleep(1);
     }

@@ -1,23 +1,22 @@
-/* Host unit test for the per-cycle decision: cc -Iinclude tests/test_loop_logic.c src/loop_logic.c */
+/* Host unit test for the per-cycle decision: make test-host */
 #include "loop_logic.h"
 #include "ul_shm.h"
 
-#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 static int failures;
-#define CHECK(cond)                                                       \
-    do {                                                                  \
-        if (!(cond)) {                                                    \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); \
-            failures++;                                                   \
-        }                                                                 \
+#define CHECK(cond)                                                                      \
+    do {                                                                                 \
+        if (!(cond)) {                                                                   \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond);     \
+            failures++;                                                                  \
+        }                                                                                \
     } while (0)
 
 static struct ul_step_in fresh_in(uint64_t now, int32_t pos, int32_t sp)
 {
-    struct ul_step_in in = { true, pos, now - 500000, now, sp, INT32_MAX };
+    struct ul_step_in in = { true, pos, now - 500000, now, sp, true };
     return in;
 }
 
@@ -27,13 +26,13 @@ int main(void)
     struct ul_step_out out;
     uint64_t now = 10ull * 1000000000ull;
 
-    /* Fresh input: commands, not stale. */
+    /* Fresh input, outputs on: commands, not stale, pushes toward the setpoint. */
     ul_ctl_init(&c, 90000);
     struct ul_step_in in = fresh_in(now, 80000, 90000);
     ul_ctl_step(&c, &in, &out);
     CHECK(!out.stale);
     CHECK(out.write_command);
-    CHECK(out.target_mdeg > 90000); /* below setpoint -> push up */
+    CHECK(out.target_mdeg > 90000);
 
     /* Sample exactly at the stale bound is still fresh; one ns older is stale. */
     in.sample_t_ns = now - UL_STALE_NS;
@@ -46,7 +45,7 @@ int main(void)
 
     /* Stale holds the last target and requests safe after UL_SAFE_AFTER cycles. */
     ul_ctl_init(&c, 90000);
-    in = fresh_in(now, 90000, 120000);
+    in = fresh_in(now, 90000, 90000);
     ul_ctl_step(&c, &in, &out);
     int32_t held = out.target_mdeg;
     in.have_sample = false;
@@ -54,6 +53,7 @@ int main(void)
     for (unsigned i = 1; i <= UL_SAFE_AFTER; i++) {
         ul_ctl_step(&c, &in, &out);
         CHECK(out.target_mdeg == held);
+        CHECK(!out.write_command);
         if (out.enter_safe) {
             entered++;
             CHECK(i == UL_SAFE_AFTER);
@@ -61,11 +61,12 @@ int main(void)
     }
     CHECK(entered == 1);
     CHECK(c.safe);
-    ul_ctl_step(&c, &in, &out); /* no second entry */
+    ul_ctl_step(&c, &in, &out); /* no second request */
     CHECK(!out.enter_safe);
 
-    /* Recovery needs UL_RECOVER_AFTER fresh cycles in a row. */
+    /* The request is released after UL_RECOVER_AFTER fresh cycles in a row. */
     in = fresh_in(now, 90000, 90000);
+    in.outputs_on = false; /* the watchdog latched; servo limp */
     int left = 0;
     for (unsigned i = 1; i <= UL_RECOVER_AFTER; i++) {
         ul_ctl_step(&c, &in, &out);
@@ -76,7 +77,6 @@ int main(void)
     }
     CHECK(left == 1);
     CHECK(!c.safe);
-    CHECK(c.integ == 0);
 
     /* One stale cycle in the middle of recovery restarts the count. */
     ul_ctl_init(&c, 90000);
@@ -89,20 +89,47 @@ int main(void)
     ul_ctl_step(&c, &in, &out);
     CHECK(c.safe);
 
-    /* AI limit clamps the correction around the setpoint. */
+    /* Outputs off: follow the measured position, no stored error. */
     ul_ctl_init(&c, 90000);
-    in = fresh_in(now, 0, 90000);
-    in.limit_mdeg = 5000;
+    c.integ = 123456;
+    in = fresh_in(now, 40000, 90000);
+    in.outputs_on = false;
     ul_ctl_step(&c, &in, &out);
-    CHECK(out.target_mdeg == 95000);
+    CHECK(out.write_command);
+    CHECK(out.target_mdeg == 40000);
+    CHECK(out.ref_mdeg == 40000);
+    CHECK(c.integ == 0);
+
+    /* Re-arm: the reference ramps from the measured position at UL_RAMP_MDEG
+     * per cycle, so the first commands stay close to where the joint is. */
+    in.outputs_on = true;
+    ul_ctl_step(&c, &in, &out);
+    CHECK(out.ref_mdeg == 40000 + UL_RAMP_MDEG);
+    CHECK(out.target_mdeg - 40000 < 1000); /* under 1 degree on the first armed cycle */
+    for (int i = 0; i < 9; i++)
+        ul_ctl_step(&c, &in, &out);
+    CHECK(out.ref_mdeg == 40000 + 10 * UL_RAMP_MDEG);
+    /* ...and stops at the setpoint without overshooting it. */
+    for (int i = 0; i < 1000; i++)
+        ul_ctl_step(&c, &in, &out);
+    CHECK(out.ref_mdeg == 90000);
+
+    /* Downward ramp too. */
+    in.setpoint_mdeg = 89000;
+    ul_ctl_step(&c, &in, &out);
+    CHECK(out.ref_mdeg == 90000 - UL_RAMP_MDEG);
 
     /* Output stays inside the servo range. */
-    ul_ctl_init(&c, 90000);
-    in = fresh_in(now, 0, 179000);
+    ul_ctl_init(&c, 179900);
+    in = fresh_in(now, 0, 180000);
     ul_ctl_step(&c, &in, &out);
     CHECK(out.target_mdeg == UL_SERVO_MAX_MDEG);
+    ul_ctl_init(&c, 100);
+    in = fresh_in(now, 180000, 0);
+    ul_ctl_step(&c, &in, &out);
+    CHECK(out.target_mdeg == UL_SERVO_MIN_MDEG);
 
-    /* A sample time in the future (clock confusion) is treated as stale, not fresh. */
+    /* A sample time in the future (clock confusion) is stale, not fresh. */
     in = fresh_in(now, 90000, 90000);
     in.sample_t_ns = now + 1;
     ul_ctl_step(&c, &in, &out);

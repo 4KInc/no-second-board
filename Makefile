@@ -8,7 +8,7 @@ CFLAGS  := $(TARGET) -std=gnu11 -O2 -g -Wall -Wextra -Werror -Iinclude
 LDFLAGS := $(TARGET)
 OUT     := build/aarch64le
 
-PROGS   := control_loop watchdog jointd fault_injector ulstat
+PROGS   := control_loop watchdog jointd loopd fault_injector ulstat
 COMMON  := src/ul_shm.c src/ul_rt.c src/rp1_gpio.c
 
 all: $(addprefix $(OUT)/,$(PROGS))
@@ -16,12 +16,13 @@ all: $(addprefix $(OUT)/,$(PROGS))
 $(OUT)/control_loop: src/control_loop.c src/loop_logic.c $(COMMON) include/*.h
 $(OUT)/watchdog:     src/watchdog.c $(COMMON) include/*.h
 $(OUT)/jointd:       src/jointd.c $(COMMON) include/*.h
-$(OUT)/fault_injector: src/fault_injector.c $(COMMON) include/*.h
-$(OUT)/ulstat:       src/ulstat.c src/ul_shm.c include/*.h
+$(OUT)/loopd:        src/loopd.c src/ul_status.c $(COMMON) include/*.h
+$(OUT)/fault_injector: src/fault_injector.c src/ul_status.c $(COMMON) include/*.h
+$(OUT)/ulstat:       src/ulstat.c src/ul_status.c src/ul_shm.c include/*.h
 
 $(OUT)/%:
 	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDFLAGS) -lm
 
 test-host:
 	@mkdir -p build/host
