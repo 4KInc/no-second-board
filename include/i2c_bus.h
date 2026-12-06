@@ -48,6 +48,8 @@ void i2c_bus_init(struct i2c_bus *b, const char *path, unsigned speed_hz, uint64
 enum i2c_result i2c_bus_xfer(struct i2c_bus *b, unsigned addr, const void *w, size_t wlen, void *r, size_t rlen);
 /* Write only. */
 enum i2c_result i2c_bus_write(struct i2c_bus *b, unsigned addr, const void *w, size_t wlen);
+/* Read only (no register pointer write first). */
+enum i2c_result i2c_bus_read(struct i2c_bus *b, unsigned addr, void *r, size_t rlen);
 void i2c_bus_close(struct i2c_bus *b);
 /* Start a thread that SIGKILLs the bus driver if one transfer has been inside
  * it for longer than hang_ns. Runs at the caller's priority. 0 on success. */

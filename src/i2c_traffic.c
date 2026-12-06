@@ -4,6 +4,7 @@
  *
  *   i2c_traffic [-b /dev/i2c1] [-a 0x48] [-p period_us] [-t timeout_ms] [-s speed_hz] [-n seconds]
  *               [-g hang_ms]     kill the driver if one transfer is stuck in it this long
+ *   i2c_traffic -S [-b bus]          scan: list the addresses that answer (0x03..0x77)
  *
  * Every period it does one register read (write 1 byte, read 2) at the address.
  * With nothing wired, every transfer NACKs, which still drives the bus and the
@@ -14,6 +15,7 @@
 #include "ul_shm.h"
 
 #include <getopt.h>
+#include <stdbool.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,8 +28,9 @@ int main(int argc, char **argv)
 {
     const char *path = "/dev/i2c1";
     unsigned addr = 0x48, period_us = 1000, timeout_ms = 20, speed = 400000, seconds = 0, hang_ms = 0;
+    bool scan = false;
     int opt;
-    while ((opt = getopt(argc, argv, "b:a:p:t:s:n:g:h")) != -1) {
+    while ((opt = getopt(argc, argv, "b:a:p:t:s:n:g:Sh")) != -1) {
         switch (opt) {
         case 'b': path = optarg; break;
         case 'a': addr = (unsigned)strtoul(optarg, NULL, 0); break;
@@ -36,6 +39,7 @@ int main(int argc, char **argv)
         case 's': speed = (unsigned)strtoul(optarg, NULL, 0); break;
         case 'n': seconds = (unsigned)strtoul(optarg, NULL, 0); break;
         case 'g': hang_ms = (unsigned)strtoul(optarg, NULL, 0); break;
+        case 'S': scan = true; break;
         default:
             fprintf(stderr, "usage: %s [-b bus] [-a addr] [-p period_us] [-t timeout_ms] [-s speed_hz] [-n seconds] [-g hang_ms]\n",
                     argv[0]);
@@ -47,6 +51,30 @@ int main(int argc, char **argv)
 
     struct i2c_bus b;
     i2c_bus_init(&b, path, speed, (uint64_t)timeout_ms * 1000000ull);
+    if (scan) {
+        unsigned found = 0;
+        printf("i2c_traffic: scanning %s at %u Hz\n", path, speed);
+        for (unsigned a = 0x03; a <= 0x77; a++) {
+            uint8_t byte;
+            enum i2c_result r = i2c_bus_read(&b, a, &byte, 1);
+            if (r == I2C_DOWN || r == I2C_TIMEOUT) {
+                fprintf(stderr, "i2c_traffic: %s not answering\n", path);
+                return 1;
+            }
+            if (r == I2C_OK) {
+                const char *what = a == 0x40 ? "PCA9685 or INA219 (both default here)"
+                                 : a >= 0x41 && a <= 0x4F && a != 0x48 ? "INA219 (A0/A1 bridged) or PCA9685 (address pads)"
+                                 : a >= 0x48 && a <= 0x4B ? "ADS1115"
+                                 : a == 0x68 || a == 0x69 ? "MPU-6050"
+                                 : a == 0x70 ? "PCA9685 all-call"
+                                 : "";
+                printf("  0x%02x  %s\n", a, what);
+                found++;
+            }
+        }
+        printf("i2c_traffic: %u device(s)\n", found);
+        return 0;
+    }
     if (hang_ms && i2c_bus_guard_start(&b, (uint64_t)hang_ms * 1000000ull) != 0) {
         perror("i2c_traffic: guard thread");
         return 1;

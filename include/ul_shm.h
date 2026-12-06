@@ -47,9 +47,11 @@
 #define UL_GPIO_TIMING     22 /* header pin 15, high while the loop works */
 #define UL_GPIO_MARKER     27 /* header pin 13, toggled by fault_injector at each fault */
 
+#define UL_CURRENT_UNKNOWN INT32_MIN
+
 struct ul_sample {
     int32_t  pos_mdeg;    /* measured joint angle, millidegrees */
-    int32_t  current_ma;  /* servo supply current */
+    int32_t  current_ma;  /* servo supply current, UL_CURRENT_UNKNOWN if not measured */
     uint64_t t_ns;        /* CLOCK_MONOTONIC time the sample was taken */
     uint32_t n;           /* jointd's running sample count */
 };

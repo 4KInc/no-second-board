@@ -11,12 +11,18 @@
  * watchdog's OE state through read-only mappings.
  *
  * Backends:
- *   -f  fake: a simulated servo, for running the stack before the parts arrive
- *   (default) i2c: PCA9685 + ADS1115 + INA219 on /dev/i2c1
+ *   (default) i2c: PCA9685 + ADS1115 + INA219 on /dev/i2c1 (see joint_hw.h).
+ *             Survives the bus driver: transfers have deadlines, a hung driver
+ *             is killed by the hang guard, and after any reconnect every chip
+ *             is configured again before the next sample is published.
+ *             While the chips can't be read, no sample is published: the loop
+ *             sees stale input and the watchdog makes the joint safe.
+ *   -f  fake: a simulated servo, for running the stack without the boards
  * Test option:
  *   -t N  torn-write test: after N samples, begin a write and SIGKILL itself
  *         half way, leaving the sample's sequence number odd.
  */
+#include "joint_hw.h"
 #include "ul_rt.h"
 #include "ul_shm.h"
 
@@ -66,22 +72,41 @@ int main(int argc, char **argv)
     unsigned core = 1;
     unsigned torn_after = 0;
     int opt;
-    while ((opt = getopt(argc, argv, "fp:c:t:h")) != -1) {
+    struct joint_hw_cfg hwcfg;
+    joint_hw_cfg_default(&hwcfg);
+    while ((opt = getopt(argc, argv, "fp:c:t:h" JOINT_HW_OPTS)) != -1) {
         switch (opt) {
         case 'f': fake = true; break;
         case 'p': prio = atoi(optarg); break;
         case 'c': core = (unsigned)atoi(optarg); break;
         case 't': torn_after = (unsigned)atoi(optarg); break;
         default:
-            fprintf(stderr, "usage: %s [-f] [-p prio] [-c core]\n  -f  fake servo (no I2C)\n"
-                            "  -c  CPU to run on (default 1; never the loop's core 3)\n"
-                            "  -t N  torn-write test: die half way through sample N+1\n", argv[0]);
+            if (opt != 'h' && opt != '?' && joint_hw_cfg_option(&hwcfg, opt, optarg))
+                break;
+            if (opt != 'h' && opt != '?')
+                fprintf(stderr, "jointd: bad value for -%c: %s\n", opt, optarg);
+            fprintf(stderr, "usage: %s [-f] [-p prio] [-c core] [-t N] [I2C options]\n"
+                            "  -f    fake servo (no I2C)\n"
+                            "  -c    CPU to run on (default 1; never the loop's core 3)\n"
+                            "  -t N  torn-write test: die half way through sample N+1\n"
+                            JOINT_HW_USAGE, argv[0]);
             return opt == 'h' ? 0 : 2;
         }
     }
+    struct joint_hw hw;
     if (!fake) {
-        fprintf(stderr, "jointd: the I2C backend lands on day 4 with the parts; use -f for now\n");
-        return 2;
+        int cal = joint_cal_load(&hwcfg);
+        if (cal < 0) {
+            fprintf(stderr, "jointd: %s is invalid; run jointcal again\n", hwcfg.cal_path);
+            return 1;
+        }
+        if (cal == 0)
+            fprintf(stderr, "jointd: WARNING no calibration at %s, guessing 0.5-2.5 V = 0-180 deg; run jointcal\n",
+                    hwcfg.cal_path);
+        if (joint_hw_open(&hw, &hwcfg) != 0) {
+            perror("jointd: hang guard");
+            return 1;
+        }
     }
 
     struct sigaction sa;
@@ -120,25 +145,83 @@ int main(int argc, char **argv)
     if (ul_sample_read(&smp->sample, &last, 4))
         f.pos_mdeg = last.pos_mdeg; /* restarted: continue from where the joint was */
     uint32_t n = 0;
-    printf("jointd: fake servo, %llu ns sample period, SCHED_FIFO %d\n", (unsigned long long)SAMPLE_PERIOD_NS, prio);
+    if (fake)
+        printf("jointd: fake servo, %llu ns sample period, SCHED_FIFO %d\n", (unsigned long long)SAMPLE_PERIOD_NS, prio);
+    else
+        printf("jointd: %s PCA9685 0x%02x ch%u, ADS1115 0x%02x AIN%u, INA219 0x%02x, %llu ns period, SCHED_FIFO %d, "
+               "hang guard %llu ms\n",
+               hwcfg.bus, hwcfg.pca_addr, hwcfg.servo_ch, hwcfg.ads_addr, hwcfg.ads_ch, hwcfg.ina_addr,
+               (unsigned long long)SAMPLE_PERIOD_NS, prio, (unsigned long long)(hwcfg.hang_ns / 1000000ull));
     fflush(stdout);
 
     int32_t target = (int32_t)f.pos_mdeg;
+    bool have_target = fake;
+    bool was_ready = false;
+    uint64_t next_config_ns = 0, overruns = 0, reported_reconnects = 0;
     struct _pulse p;
     while (!g_stop) {
         if (MsgReceivePulse(chid, &p, sizeof(p), NULL) == -1)
             continue;
+        /* After a stall (bus driver restart), timer pulses queue up: drop the
+         * backlog instead of sampling in a burst. */
+        for (;;) {
+            uint64_t zero = 0;
+            TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, NULL, &zero, NULL);
+            if (MsgReceivePulse(chid, &p, sizeof(p), NULL) == -1)
+                break;
+            overruns++;
+        }
         if (!cmd && (n % 100) == 0)
             cmd = ul_shm_attach(UL_SHM_COMMANDS, sizeof(*cmd), 0);
         if (!sup && (n % 100) == 0)
             sup = ul_shm_attach(UL_SHM_SUPERVISOR, sizeof(*sup), 0);
         struct ul_command c;
-        if (cmd && ul_command_read(&cmd->command, &c, 4))
+        if (cmd && ul_command_read(&cmd->command, &c, 4)) {
             target = c.target_mdeg;
+            have_target = true;
+        }
         bool powered = sup && atomic_load_explicit(&sup->oe_safe, memory_order_acquire) == 0;
 
         struct ul_sample s;
-        fake_step(&f, target, powered, &s);
+        if (fake) {
+            fake_step(&f, target, powered, &s);
+        } else {
+            uint64_t now = ul_now_ns();
+            if (!hw.ready && now < next_config_ns)
+                continue; /* not configured: retry every 100 ms, publish nothing */
+            if (!joint_hw_ensure(&hw)) {
+                if (was_ready || hw.config_fails == 1) {
+                    printf("jointd: chips not answering on %s (configure attempt %llu failed); retrying every 100 ms\n",
+                           hwcfg.bus, (unsigned long long)hw.configs);
+                    fflush(stdout);
+                }
+                was_ready = false;
+                next_config_ns = now + 100000000ull;
+                continue;
+            }
+            if (!was_ready) {
+                printf("jointd: chips configured (attempt %llu, bus reconnects %llu, last outage %.1f ms, INA219 %s)\n",
+                       (unsigned long long)hw.configs, (unsigned long long)hw.bus.reconnects,
+                       hw.bus.last_outage_ns / 1e6, hw.ina_ok ? "ok" : "absent");
+                fflush(stdout);
+                was_ready = true;
+            }
+            if (hw.bus.reconnects != reported_reconnects) {
+                reported_reconnects = hw.bus.reconnects;
+                /* i2c_bus counts only real reconnects (after an outage), not the first connect. */
+                printf("jointd: bus driver came back after %.1f ms (hang kills %llu)\n", hw.bus.last_outage_ns / 1e6,
+                       (unsigned long long)atomic_load(&hw.bus.hang_kills));
+                fflush(stdout);
+            }
+            int32_t raw, mdeg;
+            if (!joint_hw_read_pos(&hw, &raw, &mdeg))
+                continue; /* no fresh sample: the loop will see it as stale */
+            s.pos_mdeg = mdeg;
+            s.current_ma = joint_hw_read_current(&hw);
+            /* Hold the servo where it is until the loop has said something. */
+            if (have_target)
+                joint_hw_set_target(&hw, target);
+        }
         s.t_ns = ul_now_ns();
         s.n = ++n;
         if (torn_after && n > torn_after) {
@@ -149,6 +232,13 @@ int main(int argc, char **argv)
         }
         ul_sample_write(&smp->sample, &s);
     }
+    if (!fake)
+        printf("jointd: configs %llu (failed %llu), ADS fails %llu, INA fails %llu, PCA writes %llu (failed %llu), "
+               "overruns %llu, bus reconnects %llu, hang kills %llu\n",
+               (unsigned long long)hw.configs, (unsigned long long)hw.config_fails, (unsigned long long)hw.ads_fails,
+               (unsigned long long)hw.ina_fails, (unsigned long long)hw.pca_writes, (unsigned long long)hw.pca_fails,
+               (unsigned long long)overruns, (unsigned long long)hw.bus.reconnects,
+               (unsigned long long)atomic_load(&hw.bus.hang_kills));
 
     atomic_store(&smp->hdr.pid, 0);
     printf("jointd: stopped after %u samples\n", n);

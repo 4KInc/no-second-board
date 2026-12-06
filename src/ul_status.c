@@ -94,11 +94,16 @@ void ul_snapshot_take(const struct ul_views *v, struct ul_snapshot *s)
 
 int ul_snapshot_json(const struct ul_snapshot *s, char *buf, size_t n)
 {
+    char cur[16];
+    if (s->current_ma == UL_CURRENT_UNKNOWN)
+        snprintf(cur, sizeof(cur), "null");
+    else
+        snprintf(cur, sizeof(cur), "%d", s->current_ma);
     return snprintf(buf, n,
                     "{\"cycles\":%llu,\"missed\":%llu,\"degraded\":%llu,\"safe_requests\":%llu,\"hb_fail\":%llu,"
                     "\"wake_max_us\":%llu,\"wake_p99_us\":%u,\"wake_p999_us\":%u,\"work_max_us\":%llu,\"run_s\":%llu,"
                     "\"outputs\":\"%s\",\"last_trip\":\"%s\",\"trips\":%llu,\"arms\":%llu,\"arm_refused\":%llu,"
-                    "\"setpoint_mdeg\":%d,\"ref_mdeg\":%d,\"pos_mdeg\":%d,\"current_ma\":%d,\"sample_age_us\":%s%llu,"
+                    "\"setpoint_mdeg\":%d,\"ref_mdeg\":%d,\"pos_mdeg\":%d,\"current_ma\":%s,\"sample_age_us\":%s%llu,"
                     "\"pid\":{\"control_loop\":%d,\"jointd\":%d,\"watchdog\":%d,\"loopd\":%d}}\n",
                     (unsigned long long)s->cycles, (unsigned long long)s->misses, (unsigned long long)s->degraded,
                     (unsigned long long)s->safe_requests, (unsigned long long)s->hb_fail,
@@ -106,25 +111,29 @@ int ul_snapshot_json(const struct ul_snapshot *s, char *buf, size_t n)
                     (unsigned long long)(s->work_max_ns / 1000), (unsigned long long)(s->run_ns / 1000000000ull),
                     s->oe_on ? "on" : "safe", ul_trip_name(s->last_trip), (unsigned long long)s->trips,
                     (unsigned long long)s->arms, (unsigned long long)s->arm_refused, s->setpoint_mdeg, s->ref_mdeg,
-                    s->pos_mdeg, s->current_ma, s->have_sample ? "" : "-",
+                    s->pos_mdeg, cur, s->have_sample ? "" : "-",
                     (unsigned long long)(s->have_sample ? s->sample_age_ns / 1000 : 1), s->pid_loop, s->pid_jointd,
                     s->pid_watchdog, s->pid_loopd);
 }
 
 int ul_snapshot_line(const struct ul_snapshot *s, char *buf, size_t n)
 {
-    char age[32];
+    char age[32], cur[24];
+    if (s->current_ma == UL_CURRENT_UNKNOWN)
+        snprintf(cur, sizeof(cur), "? mA");
+    else
+        snprintf(cur, sizeof(cur), "%d mA", s->current_ma);
     if (s->have_sample)
         snprintf(age, sizeof(age), "%llu us", (unsigned long long)(s->sample_age_ns / 1000));
     else
         snprintf(age, sizeof(age), "n/a");
     return snprintf(buf, n,
                     "cycles %llu  missed %llu  degraded %llu  outputs %s (%s, trips %llu, arms %llu)  "
-                    "wake max %llu us p99 %u us  work max %llu us  sample age %s  sp %d.%03d ref %d.%03d pos %d.%03d deg  %d mA\n",
+                    "wake max %llu us p99 %u us  work max %llu us  sample age %s  sp %d.%03d ref %d.%03d pos %d.%03d deg  %s\n",
                     (unsigned long long)s->cycles, (unsigned long long)s->misses, (unsigned long long)s->degraded,
                     s->oe_on ? "ON" : "SAFE", ul_trip_name(s->last_trip), (unsigned long long)s->trips,
                     (unsigned long long)s->arms, (unsigned long long)(s->wake_max_ns / 1000), s->wake_p99_us,
                     (unsigned long long)(s->work_max_ns / 1000), age, s->setpoint_mdeg / 1000,
                     s->setpoint_mdeg % 1000, s->ref_mdeg / 1000, s->ref_mdeg % 1000, s->pos_mdeg / 1000,
-                    s->pos_mdeg % 1000, s->current_ma);
+                    s->pos_mdeg % 1000, cur);
 }

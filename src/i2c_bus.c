@@ -139,6 +139,26 @@ enum i2c_result i2c_bus_write(struct i2c_bus *b, unsigned addr, const void *w, s
     return classify(b, devctlv_deadline(b, DCMD_I2C_SEND, 2, 0, siov, NULL));
 }
 
+enum i2c_result i2c_bus_read(struct i2c_bus *b, unsigned addr, void *r, size_t rlen)
+{
+    b->xfers++;
+    if (!connect_bus(b)) {
+        mark_down(b);
+        return I2C_DOWN;
+    }
+    i2c_recv_t hdr;
+    memset(&hdr, 0, sizeof(hdr));
+    hdr.slave.addr = addr;
+    hdr.slave.fmt = I2C_ADDRFMT_7BIT;
+    hdr.len = (uint32_t)rlen;
+    hdr.stop = 1;
+    iov_t siov[1], riov[2];
+    SETIOV(&siov[0], &hdr, sizeof(hdr));
+    SETIOV(&riov[0], &hdr, sizeof(hdr));
+    SETIOV(&riov[1], r, rlen);
+    return classify(b, devctlv_deadline(b, DCMD_I2C_RECV, 1, 2, siov, riov));
+}
+
 static void *guard_thread(void *arg)
 {
     struct i2c_bus *b = arg;
