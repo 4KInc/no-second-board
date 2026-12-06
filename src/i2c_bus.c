@@ -5,7 +5,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <hw/i2c.h>
+#include <pthread.h>
+#include <signal.h>
 #include <string.h>
+#include <time.h>
 #include <sys/neutrino.h>
 #include <unistd.h>
 
@@ -48,6 +51,8 @@ static bool connect_bus(struct i2c_bus *b)
         return false;
     }
     b->fd = fd;
+    struct _server_info si;
+    atomic_store(&b->server_pid, ConnectServerInfo(0, fd, &si) == fd ? si.pid : 0);
     if (b->down_since_ns) {
         b->last_outage_ns = ul_now_ns() - b->down_since_ns;
         b->down_since_ns = 0;
@@ -60,8 +65,11 @@ static bool connect_bus(struct i2c_bus *b)
 static int devctlv_deadline(struct i2c_bus *b, int dcmd, int sparts, int rparts, const iov_t *siov, const iov_t *riov)
 {
     uint64_t to = b->timeout_ns;
+    atomic_store(&b->inflight_since_ns, ul_now_ns());
     TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, NULL, &to, NULL);
-    return devctlv(b->fd, dcmd, sparts, rparts, siov, riov, NULL);
+    int rc = devctlv(b->fd, dcmd, sparts, rparts, siov, riov, NULL);
+    atomic_store(&b->inflight_since_ns, 0);
+    return rc;
 }
 
 static enum i2c_result classify(struct i2c_bus *b, int rc)
@@ -129,4 +137,33 @@ enum i2c_result i2c_bus_write(struct i2c_bus *b, unsigned addr, const void *w, s
     SETIOV(&siov[0], &hdr, sizeof(hdr));
     SETIOV(&siov[1], (void *)w, wlen);
     return classify(b, devctlv_deadline(b, DCMD_I2C_SEND, 2, 0, siov, NULL));
+}
+
+static void *guard_thread(void *arg)
+{
+    struct i2c_bus *b = arg;
+    struct timespec tick = { 0, 2000000 }; /* 2 ms */
+    for (;;) {
+        nanosleep(&tick, NULL);
+        uint64_t since = atomic_load(&b->inflight_since_ns);
+        pid_t pid = atomic_load(&b->server_pid);
+        if (since == 0 || pid <= 0 || ul_now_ns() - since < b->hang_ns)
+            continue;
+        /* Stuck inside the driver: kill it once, then wait for this transfer
+         * to come back (it returns as soon as the driver is gone). */
+        if (kill(pid, SIGKILL) == 0)
+            atomic_fetch_add(&b->hang_kills, 1);
+        atomic_store(&b->server_pid, 0);
+    }
+    return NULL;
+}
+
+int i2c_bus_guard_start(struct i2c_bus *b, uint64_t hang_ns)
+{
+    b->hang_ns = hang_ns;
+    pthread_t t;
+    int rc = pthread_create(&t, NULL, guard_thread, b);
+    if (rc == 0)
+        pthread_detach(t);
+    return rc;
 }

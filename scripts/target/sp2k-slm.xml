@@ -1,0 +1,60 @@
+<!--
+  Same Pi, Two Kernels: our own System Launch and Monitor (slm) instance.
+  It owns I2C bus 1's driver and the loop stack, starts them in order, and
+  restarts any of them that dies. The system's slm (/dev/slm-init) keeps
+  everything else.
+
+  slm only sees deaths. A frozen process is not a death, so two things turn a
+  hang into one: the watchdog (loop stops beating -> outputs cut) and the I2C
+  client's hang guard (a transfer stuck in the driver -> the driver is killed,
+  and this slm restarts it).
+
+  Started by slm-start.sh:  slm -n /dev/sp2k/slm -R 120/min -V <this file>
+-->
+<SLM:system>
+
+  <!-- I2C bus 1 (header pins 3/5), started exactly as post_startup.sh does. -->
+  <SLM:component name="i2c1">
+    <SLM:command>/system/bin/i2c-dwc-rpi5</SLM:command>
+    <SLM:args>-p0x1f00074000 -c200000000 -q0xa8 --u1</SLM:args>
+    <SLM:user>0:525</SLM:user>
+    <SLM:waitfor wait="pathname" polltime="1:2000">/dev/i2c1</SLM:waitfor>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+  <!-- Owns OE: safe from its first instant, and latched safe again if it restarts. -->
+  <SLM:component name="watchdog">
+    <SLM:command>/data/home/qnxuser/ul/watchdog</SLM:command>
+    <SLM:args>-v</SLM:args>
+    <SLM:stdout iomode="a">/tmp/sp2k-watchdog.log</SLM:stdout>
+    <SLM:waitfor wait="pathname" polltime="1:2000">/dev/shmem/sp2k_supervisor</SLM:waitfor>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+  <SLM:component name="loopd">
+    <SLM:depend state="stateless">watchdog</SLM:depend>
+    <SLM:command>/data/home/qnxuser/ul/loopd</SLM:command>
+    <SLM:stdout iomode="a">/tmp/sp2k-loopd.log</SLM:stdout>
+    <SLM:waitfor wait="pathname" polltime="1:2000">/dev/loop/status</SLM:waitfor>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+  <!-- Clients of a restarted driver reconnect by themselves: stateless. -->
+  <SLM:component name="jointd">
+    <SLM:depend state="stateless">i2c1</SLM:depend>
+    <SLM:depend state="stateless">loopd</SLM:depend>
+    <SLM:command>/data/home/qnxuser/ul/jointd</SLM:command>
+    <SLM:args>-f</SLM:args>
+    <SLM:stdout iomode="a">/tmp/sp2k-jointd.log</SLM:stdout>
+    <SLM:waitfor wait="pathname" polltime="1:2000">/dev/shmem/sp2k_samples</SLM:waitfor>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+  <SLM:component name="control_loop">
+    <SLM:depend state="stateless">jointd</SLM:depend>
+    <SLM:command>/data/home/qnxuser/ul/control_loop</SLM:command>
+    <SLM:stdout iomode="a">/tmp/sp2k-control_loop.log</SLM:stdout>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+</SLM:system>

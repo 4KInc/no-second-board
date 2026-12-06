@@ -8,9 +8,11 @@
 #ifndef I2C_BUS_H
 #define I2C_BUS_H
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 
 struct i2c_bus {
     const char *path;     /* e.g. "/dev/i2c1" */
@@ -22,6 +24,16 @@ struct i2c_bus {
     uint64_t xfers, ok, nack, timeouts, lost, reconnects;
     uint64_t down_since_ns;  /* 0 while connected */
     uint64_t last_outage_ns; /* length of the last outage */
+
+    /* Hang guard (optional, see i2c_bus_guard_start). A transfer the driver
+     * has received cannot be timed out: the client stays REPLY-blocked until
+     * the driver replies, and a frozen driver never does. So the guard thread
+     * kills the driver when a transfer is stuck; SLM restarts it, and the
+     * stuck transfer returns as I2C_DOWN. */
+    _Atomic uint64_t inflight_since_ns; /* 0 when no transfer is in the driver */
+    _Atomic pid_t server_pid;           /* the driver this connection talks to */
+    _Atomic uint64_t hang_kills;
+    uint64_t hang_ns;
 };
 
 enum i2c_result {
@@ -37,5 +49,8 @@ enum i2c_result i2c_bus_xfer(struct i2c_bus *b, unsigned addr, const void *w, si
 /* Write only. */
 enum i2c_result i2c_bus_write(struct i2c_bus *b, unsigned addr, const void *w, size_t wlen);
 void i2c_bus_close(struct i2c_bus *b);
+/* Start a thread that SIGKILLs the bus driver if one transfer has been inside
+ * it for longer than hang_ns. Runs at the caller's priority. 0 on success. */
+int i2c_bus_guard_start(struct i2c_bus *b, uint64_t hang_ns);
 
 #endif
