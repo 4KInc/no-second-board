@@ -25,7 +25,7 @@ endif
 CFLAGS  := $(TARGET) -std=gnu11 -O2 -g -Wall -Wextra -Werror -Iinclude $(OSFLAGS)
 LDFLAGS := $(TARGET) $(OSFLAGS)
 
-PROGS   := control_loop watchdog jointd jointcal loopd loopctl loopd_probe fault_injector ulstat ulreport i2c_traffic
+PROGS   := control_loop watchdog jointd jointcal loopd loopctl loopd_probe ai_advisor fault_injector ulstat ulreport i2c_traffic
 OSSRC   := src/os_$(OS).c
 COMMON  := src/ul_shm.c src/ul_rt.c src/rp1_gpio.c $(OSSRC)
 I2C     := src/i2c_bus.c src/i2c_bus_$(OS).c
@@ -40,6 +40,7 @@ $(OUT)/jointcal:       src/jointcal.c $(JOINT) $(COMMON) include/*.h
 $(OUT)/loopd:          src/loopd_$(OS).c src/loopd_core.c src/loopd_advise.c src/ul_status.c $(COMMON) include/*.h
 $(OUT)/loopctl:        src/loopctl.c $(OSSRC) include/*.h
 $(OUT)/loopd_probe:    src/loopd_probe.c $(OSSRC) include/*.h
+$(OUT)/ai_advisor:     src/ai_advisor.c src/advisor_model.c src/ul_status.c $(COMMON) include/*.h
 $(OUT)/fault_injector: src/fault_injector.c src/ul_status.c $(COMMON) include/*.h
 $(OUT)/ulstat:         src/ulstat.c src/ul_status.c src/ul_shm.c include/*.h
 $(OUT)/ulreport:       src/ulreport.c src/ul_status.c src/ul_shm.c include/*.h
