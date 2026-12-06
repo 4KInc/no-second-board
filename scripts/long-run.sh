@@ -1,7 +1,8 @@
 #!/bin/sh
 # Start a long comparison run on the Pi, detached, so the Mac can disconnect:
-#   scripts/long-run.sh <user@host> <idle|load|mem|disk> <hours> [-i]
-#   e.g. scripts/long-run.sh qnxuser@qnxpi.local load 8
+#   scripts/long-run.sh <user@host> <compare-run.sh arguments>
+#   e.g. scripts/long-run.sh qnxuser@qnxpi.local soak 8        (memory-only load)
+#        scripts/long-run.sh qnxuser@qnxpi.local soak 8 full   (memory + SD card)
 # Check on it:   ssh <host> tail /tmp/long-run.log
 # Fetch result:  scripts/fetch-results.sh <host>
 set -eu

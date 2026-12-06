@@ -14,6 +14,9 @@
  *     under-voltage / clock cap / throttling / soft temperature limit that
  *     happened during the window.
  * -I: interrupts handled by core 3 during the window (Linux, /proc/interrupts).
+ * -P: preflight.sh's report, copied in as a list of lines.
+ * "valid" is false, with a reason, if any throttle or under-voltage flag was
+ * newly set during the window (the run's clock or supply was not what it claims).
  * Headroom: the worst wake-up and the worst wake-up + worst work time (an upper
  * bound on when a cycle finishes) as a share of the 2 ms period.
  *
@@ -160,13 +163,14 @@ static void json_str(const char *s)
 
 int main(int argc, char **argv)
 {
-    const char *save_path = NULL, *base_path = NULL, *end_path = NULL, *label = "run", *profile = "?", *thermal = NULL;
+    const char *save_path = NULL, *base_path = NULL, *end_path = NULL, *label = "run", *profile = "?", *thermal = NULL, *preflight = NULL;
     long long irq3 = -1;
     int opt;
-    while ((opt = getopt(argc, argv, "S:b:e:l:p:T:I:h")) != -1) {
+    while ((opt = getopt(argc, argv, "S:b:e:l:p:T:I:P:h")) != -1) {
         switch (opt) {
         case 'T': thermal = optarg; break;
         case 'e': end_path = optarg; break;
+        case 'P': preflight = optarg; break;
         case 'I': irq3 = atoll(optarg); break;
         case 'S': save_path = optarg; break;
         case 'b': base_path = optarg; break;
@@ -257,6 +261,8 @@ int main(int argc, char **argv)
                100.0 * wmax / (double)period_us, (unsigned long long)(wmax + work_us),
                100.0 * (double)(wmax + work_us) / (double)period_us);
     }
+    unsigned long thr_new = 0;
+    bool have_thermal = false;
     if (thermal) {
         FILE *f = fopen(thermal, "r");
         double t[2];
@@ -267,13 +273,35 @@ int main(int argc, char **argv)
             n++;
         if (f)
             fclose(f);
-        if (n == 2)
+        if (n == 2) {
+            have_thermal = true;
+            thr_new = (thr[1] & ~thr[0]) | (thr[1] & 0xfu);
             printf("  \"thermal\": {\"temp_c_start\": %.1f, \"temp_c_end\": %.1f, \"arm_mhz_start\": %llu, "
                    "\"arm_mhz_end\": %llu, \"throttled_start\": \"0x%lx\", \"throttled_end\": \"0x%lx\", "
                    "\"throttled_new\": \"0x%lx\"},\n",
-                   t[0], t[1], hz[0] / 1000000, hz[1] / 1000000, thr[0], thr[1], (thr[1] & ~thr[0]) | (thr[1] & 0xfu));
-        else
+                   t[0], t[1], hz[0] / 1000000, hz[1] / 1000000, thr[0], thr[1], thr_new);
+        } else
             printf("  \"thermal\": null,\n");
+    }
+    if (have_thermal && thr_new)
+        printf("  \"valid\": false,\n  \"invalid_reason\": \"throttle/under-voltage flags 0x%lx set during the window\",\n",
+               thr_new);
+    else
+        printf("  \"valid\": true,\n");
+    if (preflight) {
+        FILE *f = fopen(preflight, "r");
+        char line[512];
+        bool first = true;
+        printf("  \"preflight\": [");
+        while (f && fgets(line, sizeof(line), f)) {
+            line[strcspn(line, "\n")] = '\0';
+            printf("%s\n    ", first ? "" : ",");
+            json_str(line);
+            first = false;
+        }
+        if (f)
+            fclose(f);
+        printf("],\n");
     }
     if (irq3 >= 0)
         printf("  \"cpu3_irqs\": %lld,\n", irq3);

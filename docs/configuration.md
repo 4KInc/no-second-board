@@ -1,0 +1,61 @@
+# Configuration of every result
+
+Everything a result depends on, for both kernels. Each results file in `results/` also records its own kernel version, boot command line (identifiers redacted), CPU clock, temperature, throttle flags and preflight report, so a run can be checked against this page.
+
+## Hardware
+
+One Raspberry Pi 5, 8 GB (4 x Cortex-A76), powered by the CanaKit supply. The same board runs both kernels; only the microSD card is swapped.
+
+## QNX
+
+| Item | Setting |
+|---|---|
+| OS | QNX 8.0.0, Raspberry Pi 5 quick-start image (`uname -v`: 2026/06/05-16:21:14EDT) |
+| CPU clock | fixed 1500 MHz: QNX does no frequency scaling. Read with `vcgencmd measure_clock arm` before and after every window |
+| Core isolation | none at boot (QNX 8 would need a custom boot image). `qnx-isolated` runs pin our background load to cores 0-2 with runmasks; QNX's own services still run on any core |
+| I2C bus driver | `i2c-dwc-rpi5` for bus 1, run and restarted by our own SLM instance (`scripts/target/*.xml`) |
+
+## Linux
+
+| Item | Setting |
+|---|---|
+| Distribution | Raspberry Pi OS (64-bit) on a separate card (not yet installed: no Linux results exist yet) |
+| RT kernel | Raspberry Pi's kernel tree, branch `rpi-6.18.y`, commit `c9052a63bb0e133439573d6eb78cfa98c36f19bf`, release `6.18.66-v8-16k-rt+`, built by [`scripts/linux/build-rt-kernel.sh`](../scripts/linux/build-rt-kernel.sh) |
+| Kernel config | `bcm2712_defconfig` (Raspberry Pi's own Pi 5 config) with these changes and no others: |
+| | `CONFIG_PREEMPT_RT=y` (with `CONFIG_EXPERT=y`, its prerequisite) |
+| | `CONFIG_NO_HZ_FULL=y` (stock: `CONFIG_NO_HZ_IDLE=y`) |
+| | `CONFIG_RCU_NOCB_CPU=y` |
+| | `CONFIG_HZ_1000=y` (stock: `CONFIG_HZ_250=y`) |
+| | `CONFIG_LOCALVERSION="-v8-16k-rt"` |
+| | The build checks each in the final `.config` and stops if one did not stick. The full `.config` is published with the Linux results. |
+| Install | beside the stock kernel in `/boot/firmware/rt/`, selected with `os_prefix=rt/`; tested once with `tryboot` before being made the default ([`install-rt-kernel.sh`](../scripts/linux/install-rt-kernel.sh)) |
+| CPU clock | every Linux run is pinned to a fixed 1500 MHz, the clock QNX runs at: `performance` governor, `scaling_min_freq` = `scaling_max_freq` = 1500000 kHz. `compare-run.sh` refuses to run if the clock reads otherwise, records it with `vcgencmd` before and after the window, and restores the previous settings afterwards |
+| `linux-rt` | the RT kernel with the boot line as installed |
+| `linux-rt-tuned` | the same kernel, booted with `isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2` ([`rt-tune.sh on`](../scripts/linux/rt-tune.sh)). The preflight also moves any interrupt still allowed on core 3 to cores 0-2 and checks each move; interrupts whose affinity cannot be changed are listed in the results file. The interrupts core 3 handles during each window are counted |
+| `linux-std` | the stock (non-RT) Raspberry Pi OS kernel, for reference |
+
+## The stack (identical on both kernels)
+
+| Process | Core | Scheduling | Memory |
+|---|---|---|---|
+| `control_loop` (500 Hz) | 3 | `SCHED_FIFO` 60 | locked (`mlockall`) |
+| `watchdog` | 2 | `SCHED_FIFO` 61 | locked |
+| `jointd` | 1 | `SCHED_FIFO` 30 | |
+| `loopd` | 0 | `SCHED_FIFO` 25 | |
+| background load (`fault_injector load`) | not pinned (`qnx-isolated`: cores 0-2) | ordinary priority | |
+
+Each side uses its own natural timing primitive: a timer pulse on a private channel on QNX, `clock_nanosleep(TIMER_ABSTIME)` on Linux (see [`include/os.h`](../include/os.h)).
+
+## The harness
+
+[`scripts/target/compare-run.sh`](../scripts/target/compare-run.sh), the same script on both kernels:
+
+1. starts the stack fresh and arms it, then waits 5 s;
+2. runs [`preflight.sh`](../scripts/target/preflight.sh): the loop's scheduling policy, priority, core and locked memory as the kernel reports them, and in tuned Linux mode every isolation setting. Any failure stops the run, so a misconfigured run never produces a results file. The report is copied into the results file;
+3. reads temperature, ARM clock and the firmware throttle word with `vcgencmd` (the firmware's own tool, present on both kernels);
+4. measures the window (idle, or with a background load) between two counter snapshots;
+5. reads temperature, clock and throttle word again and writes `results/<label>-<time>.json`.
+
+Temperature and throttling are read only outside the window: reading them during it raised the loop's worst wake-up on QNX idle from 24-29 us to 50-53 us (a firmware mailbox call). The throttle word's sticky bits (16-19, "has occurred since boot") still show any under-voltage, clock capping or throttling that happened during the window, and a run where one was newly set is marked invalid. QNX's `vcgencmd get_throttled` returns the same firmware word as on Linux; we have not seen a bit set on either kernel, because the board has not throttled.
+
+Loads: `load` = 4 ordinary-priority threads each streaming over 32 MB plus a writer putting 1 MB blocks on the SD card; `mem` and `disk` = each half alone; `soak` = hours of the memory-only load (the half that causes almost all of the slowdown; the SD writer wrote 1,388 MB in a 60 s window, `results/qnx-disk-20261206-180852.json`, which at that rate is about 660 GB over 8 hours), or `soak <hours> full` for both halves.

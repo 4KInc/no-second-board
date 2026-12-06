@@ -33,12 +33,12 @@ Temperature, clock and throttling are read with `vcgencmd`, the firmware's own t
 
 | Run | Background load | Missed | p50 | p99 | p99.9 | Max | Worst / period |
 |---|---|---:|---:|---:|---:|---:|---:|
-| idle | none | 0 | 4 us | 11 us | 12 us | 25 us | 1.3% |
+| idle | none | 0 | 4 us | 11 us | 12 us | 25 us | 1.2% |
 | disk | SD-card writer only | 0 | 4 us | 12 us | 22 us | 34 us | 1.7% |
 | mem | memory threads only | 0 | 53 us | 105 us | 147 us | 261 us | 13.1% |
 | load, run 1 | memory + disk | 0 | 52 us | 110 us | 191 us | 310 us | 15.5% |
 | load, run 2 | memory + disk | 0 | 53 us | 110 us | 169 us | 308 us | 15.4% |
-| load kept off core 3 (`qnx-isolated`) | memory + disk | 0 | 55 us | 113 us | 162 us | 259 us | 13.0% |
+| load kept off core 3 (`qnx-isolated`) | memory + disk | 0 | 55 us | 113 us | 162 us | 259 us | 12.9% |
 
 - No missed deadline in any run. Under full load the worst wake-up uses about a sixth of the 2 ms period.
 - The SD-card writer barely moves the loop; the memory threads cause almost all of the slowdown, and keeping them off the loop's core doesn't remove it.
