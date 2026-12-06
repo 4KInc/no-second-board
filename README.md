@@ -1,10 +1,40 @@
-# Same Pi, Two Kernels
+# No Second Board
 
-A robot joint on a Raspberry Pi 5. The same 500 Hz control loop runs on QNX 8.0 and on PREEMPT_RT Linux on the same board. On QNX we then crash and freeze the board's own drivers while the loop runs, and count its missed deadlines.
+**An AI and a safety-critical control loop sharing one Raspberry Pi 5, with measured freedom from interference on QNX 8.0.**
 
-Work in progress for the QNX Global Hackathon (Robotics & Medical). Not a medical device and not certified: an architecture demonstrator.
+QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not certified: an architecture demonstrator.
 
-## What this shows, and what it doesn't
+## The problem
+
+A robot-arm maker wants to add an AI stall detector to its arm controller: a model that learns how much current each joint normally draws and notices when the arm pushes against something it shouldn't. Its safety assessor asks the obvious question: what stops the AI from disturbing the control loop that keeps the arm safe? A crash, a hang, a thread that never yields, a stray write into the loop's memory, a flood of commands.
+
+Today the safe answer is a second board. The AI runs on its own computer, the controller is left untouched, and the assessor only has to look at the link between them. That costs a board, the link, and a second software stack to build and maintain.
+
+This project is the evidence for leaving the second board out. The AI ([`ai_advisor`](src/ai_advisor.c)) and a 500 Hz joint control loop share one Pi 5 on QNX 8.0. We try every way we can find to make the AI, or the drivers around the loop, interfere with it, and we measure the loop: from inside, and from outside the OS with a logic analyzer on its output pins.
+
+## The evidence, as an assessor would ask for it
+
+The assessor is asking for freedom from interference in the ISO 26262 sense: evidence that a less trusted component (the AI) cannot cause a failure of a safety-relevant one (the loop) through timing and execution, through memory, or through the information it sends. Each row is a test we run and a file you can check.
+
+*Numbers in brackets are placeholders until the final runs are in; the measured results so far are in the sections below.*
+
+| Interference the assessor worries about | How it is contained on QNX | Evidence | Result |
+|---|---|---|---|
+| **Timing:** the AI crashes, hangs or spins at the highest priority it can get | the loop runs at priority 80, above the non-root ceiling of 63; the AI is non-root, with a CPU budget | [containment test](scripts/target/containment-test.sh): crash, freeze, runaway, probe | [N] missed deadlines, p99 wake-up [X] us vs [Y] us without the AI |
+| **Timing:** the drivers around the loop crash or hang (I2C bus, GPIO, joint driver) | each is an ordinary process, restarted by our own SLM instance | [fault campaign](scripts/target/fault-campaign.sh) | [N] faults, [N] missed deadlines |
+| **Timing, seen from outside the OS** | | logic-analyzer captures of the loop's marker pin and output-enable | [pending: captures] |
+| **Memory:** the AI writes to the loop's shared memory or maps the hardware registers | read-only mappings, its own uid, abilities denied and locked | sandbox probe: each forbidden action and the exact error it got | [N] of [N] refused |
+| **Information:** the AI sends bad or too many commands | its only output is `HOLD` or a `BACKOFF` of at most 5 degrees, through loopd, rate-limited | [access test](scripts/target/access-test.sh) | [N] of [N] checks as specified |
+| **Information:** the AI's requests run loopd at high priority | QNX runs loopd's thread at the client's priority | [kernel trace](scripts/pi-trace.sh) | loopd at [P] while serving the AI |
+| **The loop itself fails** | a separate watchdog cuts the outputs when its heartbeat stops | fault campaign, `control_loop kill` | outputs cut within [T] ms, [N] of [N] |
+
+## Timing is close; containment is not
+
+We also run the same loop, on the same board, from the same source, on PREEMPT_RT Linux, tuned the way a careful integrator would (core 3 isolated, interrupts moved off it, clock pinned). Our QNX data already shows that under memory load the loop's worst wake-up is set by the Pi 5's shared memory system, not by the scheduler, so we expect a well-tuned PREEMPT_RT kernel to come close to QNX on worst-case timing: [Linux p99 / max under load, pending]. If it does, that is our result, not a problem with it.
+
+Where the two differ is what happens when something next to the loop fails. On QNX the I2C bus driver, the GPIO manager, the joint driver and the AI are separate processes with their own memory: we kill and freeze them while the loop runs and count its deadlines. On Linux the I2C driver runs inside the kernel, so a fault there is a kernel fault and there is no process to kill. The parts of the campaign that do apply to Linux (the AI, the joint driver, the loop itself) are not built for Linux yet; until they are, the fault results are QNX only.
+
+## Same Pi, Two Kernels: QNX vs PREEMPT_RT
 
 *Written before the first Linux run, so the claim can't drift to fit the numbers.*
 
@@ -12,7 +42,7 @@ Work in progress for the QNX Global Hackathon (Robotics & Medical). Not a medica
 - **Fault containment.** This is where the two kernels differ by design. On QNX the I2C bus driver, the joint driver and the loop's helpers are ordinary processes: we kill and freeze them during a run and count the loop's missed deadlines. On Linux the I2C driver runs inside the kernel, so there is no driver process to kill; a fault there is a kernel fault. We report what we can test on each, nothing more.
 - **So the timing comparison supports the claim; it is not the whole claim.** The claim is that on QNX the loop keeps its deadlines while the parts around it fail.
 
-## How the comparison is set up
+### How the comparison is set up
 
 Same board, same source tree (a thin OS layer, `include/os.h`), same loop, same load generator, same harness (`scripts/target/compare-run.sh`). Each side uses its own natural real-time primitive: a timer pulse on a private channel on QNX, `clock_nanosleep(TIMER_ABSTIME)` on Linux.
 
@@ -27,7 +57,7 @@ Same board, same source tree (a thin OS layer, `include/os.h`), same loop, same 
 
 Temperature, clock and throttling are read with `vcgencmd`, the firmware's own tool, present on both systems, and only outside the measured window: reading them during it raised the loop's worst wake-up from 24-29 us to 50-53 us on QNX idle (it is a firmware mailbox call). The throttle word's sticky bits still show any throttling or under-voltage that happened during the window.
 
-## Results so far: QNX 8.0
+### Results so far: QNX 8.0
 
 60 s windows (about 30,000 cycles each) after a 5 s settle, fake servo, real RP1 GPIO. Wake-up = how late the 500 Hz loop started its cycle after the tick was due, measured by the loop itself on `CLOCK_MONOTONIC`. Worst / period = the window's worst wake-up as a share of the 2 ms cycle: the margin left before a deadline is missed.
 
@@ -66,3 +96,5 @@ Every row comes from a file in [`results/`](results/); `python3 tools/compare.py
 - I2C bus driver, BSP GPIO resource manager and AI advisor faults do not reach the loop: no deadline missed, outputs stay on. With the fake servo the joint driver does not use the I2C bus, so the I2C rows show isolation and restart, not how the joint recovers; the campaign is repeated on the real joint.
 - "Degraded" cycles (on time, but the newest sample slightly old) occur at about 3% of cycles with no fault at all (924 of 30,016 in `results/containment-qnx-20261206-200901.json`, baseline-1); during advisor faults the counts (2-17 per fault) are within that background rate.
 - Times are software timestamps on `CLOCK_MONOTONIC`, polled every 1 ms; "time to safe" is the watchdog's own trip timestamp minus the fault's. The logic-analyzer captures of the marker pin and OE are the external check (in progress).
+
+The exact configuration behind every result (kernels, clocks, priorities, the advisor's sandbox, which run used which settings) is in [`docs/configuration.md`](docs/configuration.md).

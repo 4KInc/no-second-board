@@ -1,5 +1,5 @@
 /*
- * Shared-memory contract between the processes of Same Pi, Two Kernels.
+ * Shared-memory contract between the processes of No Second Board.
  *
  * Four objects, each with exactly one writer. Every other process maps it
  * read-only (PROT_READ), so the OS, not the code, enforces who may write:

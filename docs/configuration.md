@@ -1,6 +1,6 @@
 # Configuration of every result
 
-Everything a result depends on, for both kernels. Each results file in `results/` also records its own kernel version, boot command line (identifiers redacted), CPU clock, temperature, throttle flags and preflight report, so a run can be checked against this page.
+Everything a No Second Board result depends on, for both kernels. Timing runs made with the current harness ([`compare-run.sh`](../scripts/target/compare-run.sh), from commit `46a70d0`) also record their own kernel version, boot command line (identifiers redacted), CPU clock, temperature, throttle flags and preflight report in the results file, so a run can be checked against this page. The QNX timing files committed so far were recorded before that harness: they hold the kernel version but not the clock, temperature, throttle word or preflight (see [Which configuration each result used](#which-configuration-each-result-used)).
 
 ## Hardware
 
@@ -13,7 +13,9 @@ One Raspberry Pi 5, 8 GB (4 x Cortex-A76), powered by the CanaKit supply. The sa
 | OS | QNX 8.0.0, Raspberry Pi 5 quick-start image (`uname -v`: 2026/06/05-16:21:14EDT) |
 | CPU clock | fixed 1500 MHz: QNX does no frequency scaling. Read with `vcgencmd measure_clock arm` before and after every window |
 | Core isolation | none at boot (QNX 8 would need a custom boot image). `qnx-isolated` runs pin our background load to cores 0-2 with runmasks; QNX's own services still run on any core |
-| I2C bus driver | `i2c-dwc-rpi5` for bus 1, run and restarted by our own SLM instance (`scripts/target/*.xml`) |
+| Process manager | `procnto-smp-instr` as shipped in the image, started without `-P`, so the non-root priority ceiling is the default 63. No adaptive partitioning (APS) scheduler in this image |
+| I2C bus driver | `i2c-dwc-rpi5` for bus 1, run and restarted by our own SLM instance ([`sp2k-slm.xml`](../scripts/target/sp2k-slm.xml), started by [`slm-start.sh`](../scripts/target/slm-start.sh)) |
+| Our SLM instance | at `/dev/sp2k/slm`: `i2c1` (bus 1 driver), `rpi_gpio` (`-u 522:522`), `watchdog`, `loopd`, `jointd`, `ai_advisor` (`-Z`), `control_loop`; every component is restarted when it dies |
 
 ## Linux
 
@@ -95,3 +97,34 @@ The same on both, by file permissions and uid: the shared memory is root-owned 0
 ## Priority inheritance through loopd (QNX)
 
 loopd runs at priority 65, but on QNX a server thread runs at the priority of the client whose message it is handling. The kernel trace in [`results/pi-trace-qnx-20261206-142443.md`](../results/pi-trace-qnx-20261206-142443.md) (raw `.kev.gz` beside it; [`scripts/pi-trace.sh`](../scripts/pi-trace.sh) captures and decodes it) shows loopd's thread at **20** while serving the sandboxed advisor's HOLD (the advisor is `SCHED_SPORADIC` 20) and at **50** while serving a root client at 50. So the advisor cannot get work done in loopd above its own priority: its requests queue behind everything the stack does at 65-81. Each call is three messages (open, read or write, close); the advisor's HOLD write took 66 us from send to reply.
+
+## The AI advisor's settings
+
+| Item | Setting |
+|---|---|
+| Install | QNX `/data/sp2k/advisor`, Linux `/opt/sp2k/advisor`: `bin/` root-owned 0755, `state/` owned by the advisor 0700 ([`advisor-install.sh`](../scripts/target/advisor-install.sh)) |
+| Identity | uid 5210, group `sp2k-advise` (5202), no other groups |
+| Sandbox (`-Z`) | cores: QNX core 0, Linux cores 0-2; CPU budget 2 ms per 20 ms (QNX: sporadic priority 20, then 5); address space 64 MB |
+| Sampling | 100 Hz reads of the shared memory, judged in windows of about 100 ms |
+| Model | statistical backend, frozen after calibration (`adapt: frozen`); calibration from a sweep ([`advisor-calibrate.sh`](../scripts/target/advisor-calibrate.sh)) saved to `state/cal.txt` |
+| Output | `HOLD` and `BACKOFF` through `/dev/loop/advise` only |
+
+## Which configuration each result used
+
+All on QNX 8.0.0 (`2026/06/05-16:21:14EDT`), Pi 5, fixed 1500 MHz, fake servo (no joint wired yet) with the real RP1 GPIO output pins. No Linux result exists yet.
+
+| Result | What | Stack priorities (loop / watchdog / jointd / loopd) | Window | Recorded clock, temperature, preflight |
+|---|---|---|---|---|
+| `qnx-idle-20261206-174042.json` | timing, no load | 60 / 61 / 30 / 25 | 60 s | no (before the current harness) |
+| `qnx-load-20261206-174149.json`, `qnx-load-20261206-175403.json` | timing, memory + disk load | 60 / 61 / 30 / 25 | 60 s | no |
+| `qnx-isolated-load-20261206-175511.json` | timing, load pinned to cores 0-2 | 60 / 61 / 30 / 25 | 60 s | no |
+| `qnx-mem-20261206-180745.json`, `qnx-disk-20261206-180852.json` | timing, each half of the load | 60 / 61 / 30 / 25 | 60 s | no |
+| `faults-qnx-fake-20261206-190433.json` | fault campaign, 60 faults, no advisor | 60 / 61 / 30 / 25 | per fault | not applicable |
+| `access-qnx-20261206-193332.json` | loopd access table, every role | not relevant to the result | | not applicable |
+| `advisor-demo-qnx-20261206-195614.log` | advisor end to end on fake faults | 60 / 61 / 30 / 25 | | not applicable |
+| `containment-qnx-20261206-200901.json` | advisor containment, six windows | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window; no clock or temperature |
+| `faults-qnx-fake-20261206-201717.json` | fault campaign, 80 faults with the advisor under SLM | 80 / 81 / 70 / 65 | per fault | not applicable |
+| `pi-trace-qnx-20261206-142443.md` (+ `.kev.gz`) | kernel trace, priority inheritance through loopd | 80 / 81 / 70 / 65 | 3 s | not applicable (file name in the Mac's local time) |
+
+The final timing runs (300 s, both kernels) use the current harness and priorities and record everything listed at the top of this page.
+

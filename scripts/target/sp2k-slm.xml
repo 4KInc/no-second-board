@@ -1,5 +1,5 @@
 <!--
-  Same Pi, Two Kernels: our own System Launch and Monitor (slm) instance.
+  No Second Board: our own System Launch and Monitor (slm) instance.
   It owns I2C bus 1's driver and the loop stack, starts them in order, and
   restarts any of them that dies. The system's slm (/dev/slm-init) keeps
   everything else.
