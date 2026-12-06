@@ -8,7 +8,7 @@ CFLAGS  := $(TARGET) -std=gnu11 -O2 -g -Wall -Wextra -Werror -Iinclude
 LDFLAGS := $(TARGET)
 OUT     := build/aarch64le
 
-PROGS   := control_loop watchdog jointd loopd fault_injector ulstat
+PROGS   := control_loop watchdog jointd loopd fault_injector ulstat i2c_traffic
 COMMON  := src/ul_shm.c src/ul_rt.c src/rp1_gpio.c
 
 all: $(addprefix $(OUT)/,$(PROGS))
@@ -19,6 +19,7 @@ $(OUT)/jointd:       src/jointd.c $(COMMON) include/*.h
 $(OUT)/loopd:        src/loopd.c src/ul_status.c $(COMMON) include/*.h
 $(OUT)/fault_injector: src/fault_injector.c src/ul_status.c $(COMMON) include/*.h
 $(OUT)/ulstat:       src/ulstat.c src/ul_status.c src/ul_shm.c include/*.h
+$(OUT)/i2c_traffic:  src/i2c_traffic.c src/i2c_bus.c src/ul_shm.c include/*.h
 
 $(OUT)/%:
 	@mkdir -p $(OUT)
