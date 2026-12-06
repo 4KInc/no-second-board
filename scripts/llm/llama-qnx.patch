@@ -1,0 +1,56 @@
+diff --git a/common/download.cpp b/common/download.cpp
+index c2841b2..407be90 100644
+--- a/common/download.cpp
++++ b/common/download.cpp
+@@ -31,6 +31,8 @@
+ #   endif
+ #elif defined(_AIX)
+ #include <sys/limits.h>
++#elif defined(__QNX__)
++#include <limits.h>
+ #else
+ #include <sys/syslimits.h>
+ #endif
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
+index 56943f0..d02f127 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -2851,6 +2851,38 @@ static bool ggml_thread_apply_priority(int32_t prio) {
+     return true;
+ }
+ 
++#elif defined(__QNX__)
++// QNX: the thread's runmask (and the mask its children inherit). QNX 8.0
++// accepts a runmask of one CPU or of all CPUs (other sets need a cluster in
++// the boot image), so pin threads with --cpu-strict 1: one CPU per thread.
++#include <sys/neutrino.h>
++
++static bool ggml_thread_apply_affinity(const bool * mask) {
++    unsigned bits = 0;
++    for (uint32_t i = 0; i < GGML_MAX_N_THREADS && i < 32; i++) {
++        if (mask[i]) {
++            bits |= 1u << i;
++        }
++    }
++    struct {
++        int size;
++        unsigned runmask[1];
++        unsigned inherit_mask[1];
++    } m = { 1, { bits }, { bits } };
++    if (ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT, &m) == -1) {
++        fprintf(stderr, "warn: failed to set runmask 0x%x : %s (%d)\n", bits, strerror(errno), errno);
++        return false;
++    }
++    return true;
++}
++
++static bool ggml_thread_apply_priority(int32_t prio) {
++    // keep the inherited policy and priority (the process is started at an
++    // ordinary priority, below every real-time thread of the stack)
++    UNUSED(prio);
++    return true;
++}
++
+ #else // unsupported platforms
+ 
+ static bool ggml_thread_apply_affinity(const bool * mask) {

@@ -5,7 +5,7 @@
     python3 tools/compare.py --readme [results/*.json]   the same, with section titles,
                                                          ready to paste into README.md
 
-Rows are grouped by profile (idle, load, the mem and disk halves of load, then
+Rows are grouped by profile (idle, load, the mem and disk halves of load, llm, then
 soak runs) and sorted QNX first. Every number is copied from the run files; only
 the share of the period is computed. A run whose throttle/under-voltage flags
 changed during the window is marked INVALID and must not be quoted.
@@ -15,7 +15,7 @@ import json
 import sys
 
 ORDER = ["qnx", "qnx-isolated", "linux-rt", "linux-rt-tuned", "linux-std"]
-PROFILES = ("idle", "load", "mem", "disk", "soak", "soak-full")
+PROFILES = ("idle", "load", "mem", "disk", "llm", "soak", "soak-full")
 
 
 def us(v):
@@ -32,6 +32,8 @@ def load_runs(paths):
     for p in paths or sorted(glob.glob("results/*.json")):
         with open(p) as f:
             r = json.load(f)
+        if not isinstance(r, dict) or "label" not in r:
+            continue  # not a timing run (faults, access, containment, llm-bench, ...)
         r["_file"] = p
         runs.append(r)
     return runs
@@ -98,7 +100,9 @@ def config_table(runs):
     for r in ordered(runs):
         k = r["kernel"]
         pf = r.get("preflight")
-        if pf is None:
+        if pf is None and "thermal" in r:
+            pre = "passed (the run exists only if it did) but not stored: compare-run.sh bug, fixed after these runs"
+        elif pf is None:
             pre = "not recorded (run predates preflight)"
         else:
             okc = sum(1 for l in pf if l.startswith("ok"))

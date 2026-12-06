@@ -19,6 +19,16 @@
  *                                    (QNX's way to keep work off the loop's core; QNX 8 takes a
  *                                    runmask of one CPU, so each thread gets one core).
  *
+ *   fault_injector llm    <seconds> <llm dir>
+ *                                    realistic AI load: a small language model (llama.cpp's
+ *                                    llama-completion and model.gguf in <llm dir>) generating
+ *                                    text back to back for <seconds>, at an ordinary priority,
+ *                                    3 threads, never on the loop's core 3: the process mask is
+ *                                    cores 0-2 (Linux) or core 0 (QNX 8, which takes one core or
+ *                                    all), and llama.cpp pins each worker to one of cores 0-2
+ *                                    (-C 7 --cpu-strict 1). Each generation's timings go to
+ *                                    <llm dir>/llm-load.log.
+ *
  *   fault_injector fault <crash|freeze|kill> <target> [-w path] [-h hold_ms] [-n name]
  *                                    one measured fault for the fault campaign: snapshot,
  *                                    marker + signal, then (freeze) hold and SIGKILL, then
@@ -45,6 +55,7 @@
  * Add -s as the last argument to simulate the marker pin.
  */
 #include "fake_servo.h"
+#include "os.h"
 #include "rp1_gpio.h"
 #include "ul_rt.h"
 #include "ul_status.h"
@@ -60,6 +71,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static struct rp1_gpio g_gpio;
@@ -380,6 +392,67 @@ static void *disk_writer(void *arg)
 enum { LOAD_ALL, LOAD_MEM, LOAD_DISK };
 static const char *const load_kind_name[] = { "memory + disk", "memory only", "disk only" };
 
+/* One llama-completion run after another until `seconds` have passed; the
+ * running one is killed at the end. Ordinary priority (inherited). */
+static int llm_load(unsigned seconds, const char *dir)
+{
+    char bin[512], model[512], logp[512];
+    snprintf(bin, sizeof(bin), "%s/llama-completion", dir);
+    snprintf(model, sizeof(model), "%s/model.gguf", dir);
+    snprintf(logp, sizeof(logp), "%s/llm-load.log", dir);
+    if (access(bin, X_OK) != 0 || access(model, R_OK) != 0) {
+        fprintf(stderr, "fault_injector: llm needs %s and %s\n", bin, model);
+        return 1;
+    }
+    int logfd = open(logp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (logfd < 0) {
+        perror(logp);
+        return 1;
+    }
+    uint64_t end = ul_now_ns() + (uint64_t)seconds * 1000000000ull;
+    unsigned runs = 0;
+    mark();
+    while (ul_now_ns() < end) {
+        pid_t pid = fork();
+        if (pid < 0) {
+            perror("fork");
+            break;
+        }
+        if (pid == 0) {
+            /* off the loop's core, for every thread llama.cpp creates */
+            if (os_set_affinity(0x7) != 0 && os_set_affinity(0x1) != 0)
+                _exit(126);
+            dup2(logfd, 1);
+            dup2(logfd, 2);
+            execl(bin, "llama-completion", "-m", model, "-t", "3", "-C", "7", "--cpu-strict", "1",
+                  "-c", "8192", "-n", "8000", "--ignore-eos", "--temp", "0.7", "-no-cnv", "-p",
+                  "Explain, step by step, how a robot arm joint controller keeps the arm safe.", (char *)NULL);
+            _exit(127);
+        }
+        runs++;
+        int st;
+        for (;;) {
+            pid_t w = waitpid(pid, &st, WNOHANG);
+            if (w == pid)
+                break;
+            if (ul_now_ns() >= end) {
+                kill(pid, SIGKILL);
+                waitpid(pid, &st, 0);
+                break;
+            }
+            usleep(100000);
+        }
+        if (WIFEXITED(st) && WEXITSTATUS(st) >= 126) {
+            fprintf(stderr, "fault_injector: llama-completion could not start (exit %d)\n", WEXITSTATUS(st));
+            close(logfd);
+            return 1;
+        }
+    }
+    close(logfd);
+    printf("fault_injector: llm load ran %u generation(s) over %u s; timings in %s\n", runs, seconds, logp);
+    return 0;
+}
+
 static int load(unsigned seconds, const char *dir, int avoid, int kind)
 {
     g_load_ncores = 0;
@@ -472,6 +545,8 @@ int main(int argc, char **argv)
                (int)pid, (unsigned long long)t);
         return 0;
     }
+    if (strcmp(verb, "llm") == 0)
+        return llm_load((unsigned)atoi(arg), argc > 3 ? argv[3] : "../llm");
     if (strcmp(verb, "load") == 0) {
         const char *dir = ".";
         int avoid = -1, kind = LOAD_ALL;

@@ -69,8 +69,12 @@ Temperature, clock and throttling are read with `vcgencmd`, the firmware's own t
 | load, run 1 | memory + disk | 0 | 52 us | 110 us | 191 us | 310 us | 15.5% |
 | load, run 2 | memory + disk | 0 | 53 us | 110 us | 169 us | 308 us | 15.4% |
 | load kept off core 3 (`qnx-isolated`) | memory + disk | 0 | 55 us | 113 us | 162 us | 259 us | 12.9% |
+| llm, run 1 (300 s, priority 80) | a language model generating on cores 0-2 | 0 | 12 us | 73 us | 108 us | 172 us | 8.6% |
+| llm, run 2 (300 s, priority 80) | a language model generating on cores 0-2 | 0 | 11 us | 72 us | 105 us | 161 us | 8.1% |
+| llm, run 3 (300 s, priority 80) | a language model generating on cores 0-2 | 0 | 11 us | 70 us | 102 us | 173 us | 8.7% |
 
 - No missed deadline in any run. Under full load the worst wake-up uses about a sixth of the 2 ms period.
+- With a real language model (Qwen2.5-0.5B on llama.cpp, ported to QNX: [docs/llm.md](docs/llm.md)) generating text on the other three cores, the loop missed nothing in three 300 s windows.
 - The SD-card writer barely moves the loop; the memory threads cause almost all of the slowdown, and keeping them off the loop's core doesn't remove it.
 - These windows are short: the maximum rests on few samples. Longer runs, an overnight run, the Linux results and logic-analyzer timing captures are in progress.
 

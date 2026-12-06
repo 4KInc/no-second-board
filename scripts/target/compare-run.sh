@@ -1,6 +1,6 @@
 #!/bin/sh
 # One comparison run, the same script on QNX and on Linux:
-#   sh compare-run.sh <idle|load|mem|disk> <seconds> [-i] [-s]
+#   sh compare-run.sh <idle|load|mem|disk|llm> <seconds> [-i] [-s]
 #   sh compare-run.sh soak [hours] [full] [-i]     long unattended run, default 8 h
 #                                                  of the memory-only load ("full":
 #                                                  memory + SD-card writer)
@@ -12,6 +12,9 @@
 #         SD-card writer (same program, same numbers on both kernels)
 #   mem   only the 4 memory threads    disk  only the SD-card writer
 #         (to see which half of the load slows the loop)
+#   llm   a small language model generating text back to back on cores 0-2
+#         (fault_injector llm; llama.cpp and model.gguf in ../llm, see
+#         docs/llm.md): a realistic AI load next to the loop
 #   soak  hours instead of seconds; the memory-only load by default, because the
 #         full load's SD writer measured 1,388 MB per minute (about 660 GB in 8 h) and
 #         the memory half causes almost all of the slowdown (results/*-mem-*).
@@ -31,7 +34,7 @@
 #   linux-std-<profile>       a non-RT Linux kernel (e.g. stock Raspberry Pi OS)
 # -s: simulated GPIO and a 50 ms watchdog timeout (containers/VMs only).
 d=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: compare-run.sh <idle|load|mem|disk> <seconds> [-i] [-s]  |  compare-run.sh soak [hours] [full] [-i]"; exit 2; }
+usage() { echo "usage: compare-run.sh <idle|load|mem|disk|llm> <seconds> [-i] [-s]  |  compare-run.sh soak [hours] [full] [-i]"; exit 2; }
 profile=${1:-}
 [ -n "$profile" ] || usage
 shift
@@ -48,7 +51,9 @@ SIM=""; ISO=0
 for a in "$@"; do
   case $a in -s) SIM=-s ;; -i) ISO=1 ;; *) usage ;; esac
 done
-case $profile in idle|load|mem|disk|soak) ;; *) usage ;; esac
+case $profile in idle|load|mem|disk|llm|soak) ;; *) usage ;; esac
+LLM=$(cd "$d/../llm" 2>/dev/null && pwd)
+[ "$profile" = llm ] && { [ -n "$LLM" ] && [ -f "$LLM/model.gguf" ] || { echo "compare-run: llm needs ../llm/llama-completion and ../llm/model.gguf"; exit 1; }; }
 [ "$profile" = soak ] && [ $SOAKLOAD = load ] && profile=soak-full
 
 if "$d"/loopctl status >/dev/null 2>&1; then
@@ -131,7 +136,11 @@ if [ "$profile" != idle ]; then
   soak) KD="-k mem" ;;
   *) KD="-k $profile" ;;
   esac
-  "$d"/fault_injector load "$secs" "$d" $AV $KD $SIM & LP=$!
+  if [ "$profile" = llm ]; then
+    "$d"/fault_injector llm "$secs" "$LLM" & LP=$!
+  else
+    "$d"/fault_injector load "$secs" "$d" $AV $KD $SIM & LP=$!
+  fi
 fi
 sleep "$secs"
 [ -n "$LP" ] && wait $LP
@@ -139,9 +148,10 @@ sleep "$secs"
 I1=$(irq3)
 [ -n "$VC" ] && thermal >> /tmp/cmp-thermal.log
 EXTRA="-P /tmp/cmp-preflight.txt"
-[ -s /tmp/cmp-thermal.log ] && EXTRA="-T /tmp/cmp-thermal.log"
+[ -s /tmp/cmp-thermal.log ] && EXTRA="$EXTRA -T /tmp/cmp-thermal.log"
 [ -n "$I0" ] && [ -n "$I1" ] && EXTRA="$EXTRA -I $((I1 - I0))"
 "$d"/ulreport -b /tmp/cmp-base.txt -e /tmp/cmp-end.txt -l "$label" -p "$profile" $EXTRA > "$out" || exit 1
+[ "$profile" = llm ] && cp "$LLM/llm-load.log" "${out%.json}.llm.log"
 "$d"/ulstat -1
 sed -n 's/.*"window": \(.*\),$/   window   \1/p; s/.*"wake_us": \(.*\),$/   wake us  \1/p; s/.*"whole_run": \(.*\),$/   run      \1/p; s/.*"headroom": \(.*\),$/   headroom \1/p; s/.*"thermal": \(.*\),$/   thermal  \1/p' "$out"
 grep -q '"valid": false' "$out" && echo "== INVALID RUN: $(sed -n 's/.*"invalid_reason": "\([^"]*\)".*/\1/p' "$out")"
