@@ -35,7 +35,7 @@ all: $(addprefix $(OUT)/,$(PROGS))
 
 $(OUT)/control_loop:   src/control_loop.c src/loop_logic.c $(COMMON) include/*.h
 $(OUT)/watchdog:       src/watchdog.c $(COMMON) include/*.h
-$(OUT)/jointd:         src/jointd.c $(JOINT) $(COMMON) include/*.h
+$(OUT)/jointd:         src/jointd.c src/fake_servo.c $(JOINT) $(COMMON) include/*.h
 $(OUT)/jointcal:       src/jointcal.c $(JOINT) $(COMMON) include/*.h
 $(OUT)/loopd:          src/loopd_$(OS).c src/loopd_core.c src/loopd_advise.c src/ul_status.c $(COMMON) include/*.h
 $(OUT)/loopctl:        src/loopctl.c $(OSSRC) include/*.h
@@ -60,6 +60,8 @@ test-host:
 	./build/host/test_advisor_model
 	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_loopd_advise tests/test_loopd_advise.c src/loopd_advise.c -lm
 	./build/host/test_loopd_advise
+	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_fake_servo tests/test_fake_servo.c src/fake_servo.c -lm
+	./build/host/test_fake_servo
 	sh tests/check_loop_rules.sh
 
 clean:

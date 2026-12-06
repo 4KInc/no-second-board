@@ -17,11 +17,13 @@
  *             is configured again before the next sample is published.
  *             While the chips can't be read, no sample is published: the loop
  *             sees stale input and the watchdog makes the joint safe.
- *   -f  fake: a simulated servo, for running the stack without the boards
+ *   -f  fake: a simulated servo (fake_servo.h), for running the stack without
+ *       the boards; SIGUSR1 applies the fault in FAKE_FAULT_PATH, SIGUSR2 clears it
  * Test option:
  *   -t N  torn-write test: after N samples, begin a write and SIGKILL itself
  *         half way, leaving the sample's sequence number odd.
  */
+#include "fake_servo.h"
 #include "joint_hw.h"
 #include "os.h"
 #include "ul_rt.h"
@@ -41,27 +43,35 @@
 static volatile sig_atomic_t g_stop;
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
 
-/* ---- fake backend: first-order servo with a slew limit ---- */
-struct fake_servo {
-    int64_t pos_mdeg;
-    int32_t last_current_ma;
-};
+/* ---- fake backend: fake_servo.c. SIGUSR1: apply the fault spec in
+ * FAKE_FAULT_PATH (written by fault_injector), SIGUSR2: clear it. ---- */
+static volatile sig_atomic_t g_fault_set, g_fault_clear;
+static void on_usr1(int sig) { (void)sig; g_fault_set = 1; }
+static void on_usr2(int sig) { (void)sig; g_fault_clear = 1; }
 
-static void fake_step(struct fake_servo *f, int32_t target, bool powered, struct ul_sample *s)
+static void fake_poll_fault(struct fake_servo *f)
 {
-    int64_t before = f->pos_mdeg;
-    if (powered) {
-        int64_t d = ((int64_t)target - f->pos_mdeg) / 40; /* tau ~ 46 ms */
-        if (d > 700) d = 700;   /* ~600 deg/s */
-        if (d < -700) d = -700;
-        f->pos_mdeg += d;
+    if (g_fault_clear) {
+        g_fault_clear = 0;
+        fake_servo_fault(f, "none");
+        printf("jointd: fake fault cleared\n");
+        fflush(stdout);
     }
-    int64_t moved = f->pos_mdeg - before;
-    if (moved < 0)
-        moved = -moved;
-    f->last_current_ma = powered ? (int32_t)(80 + moved / 2) : 5;
-    s->pos_mdeg = (int32_t)f->pos_mdeg;
-    s->current_ma = f->last_current_ma;
+    if (g_fault_set) {
+        g_fault_set = 0;
+        char spec[64] = "";
+        FILE *fp = fopen(FAKE_FAULT_PATH, "r");
+        if (fp) {
+            if (!fgets(spec, sizeof(spec), fp))
+                spec[0] = '\0';
+            fclose(fp);
+        }
+        spec[strcspn(spec, "\n")] = '\0';
+        int rc = fake_servo_fault(f, spec);
+        printf("jointd: fake fault \"%s\" %s (joint at %.1f deg)\n", spec, rc == 0 ? "applied" : "not understood",
+               f->pos_mdeg / 1000.0);
+        fflush(stdout);
+    }
 }
 
 int main(int argc, char **argv)
@@ -113,6 +123,12 @@ int main(int argc, char **argv)
     sa.sa_handler = on_signal;
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
+    if (fake) {
+        sa.sa_handler = on_usr1;
+        sigaction(SIGUSR1, &sa, NULL);
+        sa.sa_handler = on_usr2;
+        sigaction(SIGUSR2, &sa, NULL);
+    }
 
     struct ul_samples_shm *smp = ul_shm_create(UL_SHM_SAMPLES, sizeof(*smp), NULL);
     if (!smp) { perror("jointd: " UL_SHM_SAMPLES); return 1; }
@@ -133,7 +149,8 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    struct fake_servo f = { 60000, 0 }; /* first start: the joint rests at 60 degrees */
+    struct fake_servo f;
+    fake_servo_init(&f, 60000, SAMPLE_PERIOD_NS); /* first start: the joint rests at 60 degrees */
     struct ul_sample last;
     if (ul_sample_read(&smp->sample, &last, 4))
         f.pos_mdeg = last.pos_mdeg; /* restarted: continue from where the joint was */
@@ -171,7 +188,8 @@ int main(int argc, char **argv)
 
         struct ul_sample s;
         if (fake) {
-            fake_step(&f, target, powered, &s);
+            fake_poll_fault(&f);
+            fake_servo_step(&f, target, powered, &s);
         } else {
             uint64_t now = ul_now_ns();
             if (!hw.ready && now < next_config_ns)

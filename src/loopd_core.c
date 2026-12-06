@@ -134,10 +134,18 @@ int loopd_core_write(enum loopd_node node, const char *text)
     }
     if (node == LOOPD_ADVISE) {
         ul_views_attach(&g_views);
-        bool have_ref = g_views.cmd && atomic_load(&g_views.cmd->hdr.pid) > 0;
-        int32_t ref = have_ref ? atomic_load(&g_views.cmd->ref_mdeg) : 0;
+        struct advise_joint j = { 0 };
+        uint64_t now = ul_now_ns();
+        j.have_ref = g_views.cmd && atomic_load(&g_views.cmd->hdr.pid) > 0;
+        j.ref_mdeg = j.have_ref ? atomic_load(&g_views.cmd->ref_mdeg) : 0;
+        struct ul_sample smp;
+        if (g_views.smp && ul_sample_read(&g_views.smp->sample, &smp, 8) && now >= smp.t_ns &&
+            now - smp.t_ns < ADVISE_POS_MAX_AGE_NS) {
+            j.have_pos = true;
+            j.pos_mdeg = smp.pos_mdeg;
+        }
         int32_t sp = atomic_load(&g_spt->setpoint_mdeg), n = sp;
-        int e = advise_apply(&g_adv, text, ul_now_ns(), sp, have_ref, ref, &n);
+        int e = advise_apply(&g_adv, text, now, sp, &j, &n);
         if (e == 0) {
             atomic_store(&g_spt->setpoint_mdeg, n);
             printf("loopd: advice %.*s -> setpoint %d mdeg\n", (int)strcspn(text, "\n"), text, n);

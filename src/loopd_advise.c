@@ -53,8 +53,8 @@ static int done(struct advise_state *a, int err)
     return err;
 }
 
-int advise_apply(struct advise_state *a, const char *text, uint64_t now_ns, int32_t setpoint_mdeg, bool have_ref,
-                 int32_t ref_mdeg, int32_t *new_setpoint)
+int advise_apply(struct advise_state *a, const char *text, uint64_t now_ns, int32_t setpoint_mdeg,
+                 const struct advise_joint *j, int32_t *new_setpoint)
 {
     if (!take_token(a, now_ns)) {
         a->rej_rate++;
@@ -64,7 +64,7 @@ int advise_apply(struct advise_state *a, const char *text, uint64_t now_ns, int3
     while (*p && isspace((unsigned char)*p))
         p++;
     if (word(&p, "HOLD") && rest_blank(p)) {
-        int32_t t = have_ref ? ref_mdeg : setpoint_mdeg;
+        int32_t t = j->have_pos ? j->pos_mdeg : j->have_ref ? j->ref_mdeg : setpoint_mdeg;
         if (t < UL_SERVO_MIN_MDEG)
             t = UL_SERVO_MIN_MDEG;
         if (t > UL_SERVO_MAX_MDEG)

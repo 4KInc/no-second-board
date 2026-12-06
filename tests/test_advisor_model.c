@@ -360,8 +360,28 @@ static void test_power_lost(void)
             at = i + 1;
         actions += v.action == ADV_ACT_BACKOFF;
     }
-    printf("power lost (3 mA while moving): flagged after %d windows, BACKOFF x%d\n", at, actions);
+    /* the reference has arrived, the joint is still stuck 30 deg short: still power lost */
+    int still = 0;
+    for (int i = 0; i < 20; i++) {
+        struct adv_window w = { .pos_deg = 90, .ref_deg = 120, .ref_dps = 0, .current_ma = 3, .armed = true };
+        adv_step(&m, &w, &v);
+        still += v.alarm[ADV_POWER_LOST];
+        actions += v.action == ADV_ACT_BACKOFF;
+    }
+    /* holding where it should be with low current is not an alarm by itself */
+    struct adv_model m2;
+    setup(&m2, ADV_ADAPT_FROZEN, -1);
+    int hold_alarm = 0;
+    for (int i = 0; i < 20; i++) {
+        struct adv_window w = { .pos_deg = 90, .ref_deg = 90.5, .ref_dps = 0, .current_ma = 3, .armed = true };
+        adv_step(&m2, &w, &v);
+        hold_alarm += v.alarm[ADV_POWER_LOST];
+    }
+    printf("power lost (3 mA while moving): flagged after %d windows, still raised %d/20 windows once the reference "
+           "stopped 30 deg ahead, BACKOFF x%d\n", at, still, actions);
     CHECK(at > 0 && at <= 4, "power lost flagged after %d windows", at);
+    CHECK(still == 20, "cleared while stuck short of the reference (%d/20)", still);
+    CHECK(hold_alarm == 0, "power lost while holding in place");
     CHECK(actions == 0, "BACKOFF with no power");
 }
 

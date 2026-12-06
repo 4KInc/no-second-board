@@ -1,0 +1,42 @@
+== advisor demo, QNX 8.0.0, Sun Dec  6 19:56:14 UTC 2026
+   {"event": "calibrated", "from": "/data/sp2k/advisor/state/cal.txt", "windows": 1198}
+== clean
+   t_ns_start 37979322158204
+   setpoint 30.000 deg, joint at 29673 mdeg
+   advise {"holds":3,"backoffs":1,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":0},"episode":false,"anchor_mdeg":0,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== wall
+   t_ns_start 37994547425296
+   fault wall 100 at t_ns 37997599325167
+   setpoint 97.000 deg, joint at 97022 mdeg
+   advise {"holds":4,"backoffs":2,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":0},"episode":true,"anchor_mdeg":100000,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== load
+   t_ns_start 38002812099759
+   fault load 40 at t_ns 38005862854352
+   setpoint 89.999 deg, joint at 89999 mdeg
+   advise {"holds":5,"backoffs":2,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":0},"episode":true,"anchor_mdeg":89999,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== power
+   t_ns_start 38010062271741
+   fault powerlost at t_ns 38013113582833
+   setpoint 150.000 deg, joint at 29954 mdeg
+   advise {"holds":5,"backoffs":2,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":0},"episode":false,"anchor_mdeg":0,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== advisor log
+{"event": "calibrated", "from": "/data/sp2k/advisor/state/cal.txt", "windows": 1198}
+{"event": "start", "os": "QNX", "pid": 137207863, "uid": 5210, "hz": 100, "mode": "watch", "adapt": "frozen", "dry_run": false}
+{"event": "status", "t_s": 10, "windows": 100, "advice_sent": 0, "advice_refused": 0, "max_z": 2.46, "armed": true}
+{"event": "status", "t_s": 20, "windows": 200, "advice_sent": 0, "advice_refused": 0, "max_z": 2.84, "armed": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 37998606007463, "t_s": 21.4, "pos_deg": 100.0, "current_ma": 480.7, "expected_ma": 128.6, "z": 62.6, "cell": 31, "global_model": false}
+{"event": "raised", "alarm": "stall", "t_ns": 37998606007463, "t_s": 21.4, "pos_deg": 100.0, "current_ma": 480.7, "expected_ma": 128.6, "z": 62.6, "cell": 31, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 37998606007463, "t_s": 21.4, "loopd": "ok"}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 37999206006352, "t_s": 22.0, "loopd": "ok"}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 38000516008444, "t_s": 23.3, "pos_deg": 98.4, "current_ma": 83.4, "expected_ma": 80.7, "z": 0.9, "cell": 27, "global_model": false}
+{"event": "cleared", "alarm": "stall", "t_ns": 38000516008444, "t_s": 23.3, "pos_deg": 98.4, "current_ma": 83.4, "expected_ma": 80.7, "z": 0.9, "cell": 27, "global_model": false}
+{"event": "raised", "alarm": "obstruction", "t_ns": 38006116009278, "t_s": 28.9, "pos_deg": 90.0, "current_ma": 120.0, "expected_ma": 81.6, "z": 8.7, "cell": 24, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 38006116009278, "t_s": 28.9, "loopd": "ok"}
+{"event": "status", "t_s": 30, "windows": 300, "advice_sent": 3, "advice_refused": 0, "max_z": 66.99, "armed": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 38010526010056, "t_s": 33.3, "pos_deg": 67.2, "current_ma": 135.2, "expected_ma": 130.9, "z": 0.9, "cell": 20, "global_model": false}
+{"event": "raised", "alarm": "power_lost", "t_ns": 38013426009537, "t_s": 36.2, "pos_deg": 30.0, "current_ma": 1.7, "expected_ma": 114.7, "z": -15.7, "cell": 7, "global_model": false}
+{"event": "cleared", "alarm": "power_lost", "t_ns": 38016726007667, "t_s": 39.5, "pos_deg": 136.0, "current_ma": 136.5, "expected_ma": 122.6, "z": 2.5, "cell": 41, "global_model": false}
+{"event": "status", "t_s": 40, "windows": 401, "advice_sent": 3, "advice_refused": 0, "max_z": 85.73, "armed": true}
+== loop
+{"cycles":124559,"missed":0,"degraded":4042,"safe_requests":0,"hb_fail":0,"wake_max_us":54,"wake_p99_us":14,"wake_p999_us":24,"work_max_us":11,"run_s":249,"outputs":"on","last_trip":"none","trips":0,"trip_ns":0,"arms":1,"arm_refused":0,"setpoint_mdeg":90000,"ref_mdeg":90000,"pos_mdeg":89911,"current_ma":80,"sample_age_us":805,"pid":{"control_loop":126554164,"jointd":126554163,"watchdog":126554161,"loopd":126554162}}
+== end 38018367481630

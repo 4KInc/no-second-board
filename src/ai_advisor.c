@@ -186,9 +186,9 @@ int main(int argc, char **argv)
             max_z = vd.z;
         for (int k = 0; k < ADV_ALARMS; k++)
             if (vd.alarm[k] != prev[k]) {
-                printf("{\"event\": \"%s\", \"alarm\": \"%s\", \"t_s\": %.1f, \"pos_deg\": %.1f, \"current_ma\": %.1f, "
+                printf("{\"event\": \"%s\", \"alarm\": \"%s\", \"t_ns\": %llu, \"t_s\": %.1f, \"pos_deg\": %.1f, \"current_ma\": %.1f, "
                        "\"expected_ma\": %.1f, \"z\": %.1f, \"cell\": %d, \"global_model\": %s}\n",
-                       vd.alarm[k] ? "raised" : "cleared", adv_alarm_name(k), (now - t0) / 1e9, w.pos_deg,
+                       vd.alarm[k] ? "raised" : "cleared", adv_alarm_name(k), (unsigned long long)now, (now - t0) / 1e9, w.pos_deg,
                        w.current_ma, vd.expected_ma, vd.z, vd.cell, vd.cell_fallback ? "true" : "false");
                 prev[k] = vd.alarm[k];
             }
@@ -201,8 +201,8 @@ int main(int argc, char **argv)
             int e = dry ? 0 : os_loopd_call("advise", text, NULL, 0);
             sent += e == 0;
             refused += e != 0;
-            printf("{\"event\": \"advice\", \"sent\": \"%s\", \"t_s\": %.1f, \"loopd\": \"%s\"%s}\n", text,
-                   (now - t0) / 1e9, ename(e), dry ? ", \"dry_run\": true" : "");
+            printf("{\"event\": \"advice\", \"sent\": \"%s\", \"t_ns\": %llu, \"t_s\": %.1f, \"loopd\": \"%s\"%s}\n",
+                   text, (unsigned long long)now, (now - t0) / 1e9, ename(e), dry ? ", \"dry_run\": true" : "");
         }
         fflush(stdout);
         if (!quiet && now >= next_status) {

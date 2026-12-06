@@ -296,7 +296,11 @@ void adv_step(struct adv_model *m, const struct adv_window *w, struct adv_verdic
 
     bool obstruct = v->z > c->z_on;
     bool stall = err >= c->stall_err_deg && grown && v->z >= c->stall_z;
-    bool nopower = mo != ADV_HOLD && w->current_ma < c->power_lost_ma;
+    /* no current while the joint should be working: moving, or far from
+     * where it is told to be (a joint stuck short of its reference with no
+     * current is not holding, it is unpowered) */
+    bool should_work = mo != ADV_HOLD || err >= c->stall_err_deg;
+    bool nopower = should_work && w->current_ma < c->power_lost_ma;
     bool drift = false;
 
     /* capped adaptation: learn slow change only while all is quiet, and only
@@ -322,7 +326,7 @@ void adv_step(struct adv_model *m, const struct adv_window *w, struct adv_verdic
     bool was_stall = m->alarm[ADV_STALL].active;
     hyst(&m->alarm[ADV_OBSTRUCTION], obstruct, v->z < c->z_off, c->n_on, c->n_off);
     hyst(&m->alarm[ADV_STALL], stall, err < c->stall_err_deg / 2 || v->z < c->z_off, c->n_on, c->n_off);
-    hyst(&m->alarm[ADV_POWER_LOST], nopower, w->current_ma >= 2 * c->power_lost_ma || mo == ADV_HOLD, c->n_on,
+    hyst(&m->alarm[ADV_POWER_LOST], nopower, w->current_ma >= 2 * c->power_lost_ma || !should_work, c->n_on,
          c->n_off);
     hyst(&m->alarm[ADV_DRIFT], drift, !drift, c->n_on, c->n_off);
     for (int k = 0; k < ADV_ALARMS; k++)

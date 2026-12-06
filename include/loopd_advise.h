@@ -3,9 +3,13 @@
  * Pure logic (no OS calls), tested on the host (tests/test_loopd_advise.c).
  *
  * Two commands, one per write:
- *   HOLD           setpoint := the loop's current reference, so the joint stops
- *                  where it is commanded to be right now. The first HOLD after an
- *                  operator setpoint starts an episode and fixes its anchor there.
+ *   HOLD           setpoint := where the joint is now (its latest fresh
+ *                  sample), so it stops and stops pushing: holding the loop's
+ *                  reference instead would keep driving into an obstruction the
+ *                  joint has not got past. Without a fresh sample: the loop's
+ *                  reference; without the loop: the current setpoint. The first
+ *                  HOLD after an operator setpoint starts an episode and fixes its
+ *                  anchor there.
  *   BACKOFF <deg>  setpoint += deg, only inside an episode, and only while the
  *                  result stays within ADVISE_BACKOFF_MAX_MDEG of the anchor, so
  *                  repeated BACKOFFs cannot walk the arm away.
@@ -45,11 +49,19 @@ struct advise_state {
 void advise_init(struct advise_state *a, uint64_t now_ns);
 /* the operator wrote a setpoint: any advice episode is over */
 void advise_operator_setpoint(struct advise_state *a);
-/* Apply one write. ref_mdeg: the loop's current reference (have_ref false if
- * the loop is not running: HOLD then holds the current setpoint). On success
- * returns 0 and sets *new_setpoint; otherwise an errno value. */
-int advise_apply(struct advise_state *a, const char *text, uint64_t now_ns, int32_t setpoint_mdeg, bool have_ref,
-                 int32_t ref_mdeg, int32_t *new_setpoint);
+/* What HOLD can hold at: the joint's measured position (a sample younger
+ * than ADVISE_POS_MAX_AGE_NS), else the loop's reference. */
+#define ADVISE_POS_MAX_AGE_NS 50000000ull
+struct advise_joint {
+    bool have_pos;
+    int32_t pos_mdeg;
+    bool have_ref;
+    int32_t ref_mdeg;
+};
+/* Apply one write. On success returns 0 and sets *new_setpoint; otherwise an
+ * errno value. */
+int advise_apply(struct advise_state *a, const char *text, uint64_t now_ns, int32_t setpoint_mdeg,
+                 const struct advise_joint *j, int32_t *new_setpoint);
 int advise_json(const struct advise_state *a, char *buf, size_t size);
 
 #endif

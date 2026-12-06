@@ -33,10 +33,16 @@
  *                                    across the fault. All times are CLOCK_MONOTONIC on
  *                                    this machine, polled every 1 ms.
  *
+ *   fault_injector fake <wall <deg> | load <mA> | powerlost | none>
+ *                                    a fault in the fake servo (jointd -f, fake_servo.h):
+ *                                    writes the spec to FAKE_FAULT_PATH, toggles the
+ *                                    marker, signals jointd (SIGUSR1; none: SIGUSR2)
+ *
  * <target>: jointd | control_loop | watchdog | loopd | <pid>
  * (for a BSP driver pass its pid, e.g. from `pidin ar | grep i2c-dwc-rpi5`).
  * Add -s as the last argument to simulate the marker pin.
  */
+#include "fake_servo.h"
 #include "rp1_gpio.h"
 #include "ul_rt.h"
 #include "ul_status.h"
@@ -389,6 +395,35 @@ int main(int argc, char **argv)
         return spin((unsigned)atoi(arg));
     if (strcmp(verb, "fault") == 0)
         return measured_fault(argc, argv);
+    if (strcmp(verb, "fake") == 0) {
+        char spec[64] = "";
+        for (int i = 2; i < argc && strcmp(argv[i], "-s") != 0; i++) {
+            strncat(spec, argv[i], sizeof(spec) - strlen(spec) - 2);
+            strcat(spec, " ");
+        }
+        pid_t pid = resolve("jointd");
+        if (pid <= 0) {
+            fprintf(stderr, "fault_injector: jointd is not running\n");
+            return 1;
+        }
+        bool clear = strncmp(spec, "none", 4) == 0;
+        if (!clear) {
+            FILE *fp = fopen(FAKE_FAULT_PATH, "w");
+            if (!fp || fprintf(fp, "%s\n", spec) < 0 || fclose(fp) != 0) {
+                fprintf(stderr, "fault_injector: %s: %s\n", FAKE_FAULT_PATH, strerror(errno));
+                return 1;
+            }
+        }
+        uint64_t t = ul_now_ns();
+        mark();
+        if (kill(pid, clear ? SIGUSR2 : SIGUSR1) != 0) {
+            fprintf(stderr, "fault_injector: signal jointd: %s\n", strerror(errno));
+            return 1;
+        }
+        printf("fault_injector: fake servo fault \"%s\" sent to jointd (pid %d) at t=%llu ns, marker toggled\n", spec,
+               (int)pid, (unsigned long long)t);
+        return 0;
+    }
     if (strcmp(verb, "load") == 0) {
         const char *dir = ".";
         int avoid = -1, kind = LOAD_ALL;
