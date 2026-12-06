@@ -1,8 +1,15 @@
 #!/bin/sh
 # Build the Pi 5 PREEMPT_RT kernel: Raspberry Pi's own kernel tree and their
-# bcm2712_defconfig, with exactly one change, PREEMPT_RT=y (and EXPERT, which
-# it depends on). Same version as the stock Raspberry Pi OS kernel, so stock vs
-# RT differ only in preemption.
+# bcm2712_defconfig, with the changes a real-time Linux deployment would make:
+#   PREEMPT_RT=y            fully preemptible kernel (EXPERT is its prerequisite)
+#   NO_HZ_FULL=y            no scheduler tick on an isolated core running one task
+#                           (boot with nohz_full=3; without it the kernel behaves
+#                           like the stock NO_HZ_IDLE kernel)
+#   RCU_NOCB_CPU=y          RCU callbacks moved off isolated cores (rcu_nocbs=3)
+#   HZ_1000                 1 ms tick on the cores that still tick (stock: 250)
+# Same kernel version as stock Raspberry Pi OS. The core isolation itself is a
+# boot setting (rt-tune.sh on), so one kernel serves both linux-rt (as
+# installed) and linux-rt-tuned.
 #
 #   scripts/linux/build-rt-kernel.sh [branch]      default rpi-6.18.y
 #
@@ -34,10 +41,14 @@ make -s bcm2712_defconfig
 scripts/config --enable EXPERT \
   --disable PREEMPT_NONE --disable PREEMPT_VOLUNTARY --disable PREEMPT --disable PREEMPT_LAZY \
   --enable PREEMPT_RT \
+  --disable NO_HZ_IDLE --enable NO_HZ_FULL --enable RCU_NOCB_CPU \
+  --disable HZ_250 --enable HZ_1000 \
   --set-str LOCALVERSION "-v8-16k-rt"
 make -s olddefconfig
-grep -q "^CONFIG_PREEMPT_RT=y" .config || { echo "PREEMPT_RT did not stick:"; grep -E "PREEMPT|EXPERT" .config; exit 1; }
-echo "== config:"; grep -E "^CONFIG_(PREEMPT_RT|PREEMPT_LAZY|HZ|HZ_[0-9]+|NO_HZ_IDLE|NO_HZ_FULL|HIGH_RES_TIMERS|ARM64_16K_PAGES|LOCALVERSION)=" .config
+for want in PREEMPT_RT NO_HZ_FULL RCU_NOCB_CPU HZ_1000; do
+  grep -q "^CONFIG_$want=y" .config || { echo "$want did not stick:"; grep -E "PREEMPT|NO_HZ|RCU_NOCB|^CONFIG_HZ" .config; exit 1; }
+done
+echo "== config:"; grep -E "^CONFIG_(PREEMPT_RT|PREEMPT_LAZY|HZ|HZ_[0-9]+|NO_HZ_IDLE|NO_HZ_FULL|RCU_NOCB_CPU|CONTEXT_TRACKING_USER|HIGH_RES_TIMERS|ARM64_16K_PAGES|LOCALVERSION)=" .config
 
 t0=$(date +%s); make -j"$JOBS" Image modules dtbs; echo "== compile took $(( $(date +%s) - t0 )) s"
 ver=$(make -s kernelrelease)
@@ -51,7 +62,7 @@ make -s modules_install INSTALL_MOD_PATH=/tmp/stage INSTALL_MOD_STRIP=1
 rm -f /tmp/stage/lib/modules/$ver/build /tmp/stage/lib/modules/$ver/source
 tar -C /tmp/stage -czf /out/sp2k-rt-kernel.tar.gz boot lib
 cp .config /out/config-$ver
-printf "branch %s\ncommit %s\nrelease %s\nchange vs bcm2712_defconfig: EXPERT=y, PREEMPT_RT=y, LOCALVERSION=-v8-16k-rt\n" \
+printf "branch %s\ncommit %s\nrelease %s\nchange vs bcm2712_defconfig: EXPERT=y, PREEMPT_RT=y, NO_HZ_FULL=y (was NO_HZ_IDLE), RCU_NOCB_CPU=y, HZ_1000 (was 250), LOCALVERSION=-v8-16k-rt\n" \
   "$BRANCH" "$commit" "$ver" > /out/BUILD-INFO
 ls -la /out
 '

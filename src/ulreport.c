@@ -4,6 +4,18 @@
  *
  *   ulreport -S base.txt                       save the counters now (start of the window)
  *   ulreport -b base.txt -l label -p profile   JSON for the window since base.txt
+ *            [-e end.txt] [-T thermal.log] [-I cpu3_irqs]
+ * -e: end the window at a snapshot saved earlier with -S, instead of now (so
+ *     anything done after the window, like reading temperatures, stays outside it).
+ *
+ * -T: two lines "<temp C> <throttled hex> <arm Hz>", read with vcgencmd (the
+ *     same firmware tool on QNX and Linux) at the start and end of the window.
+ *     Bits 16-19 of the throttle word are sticky, so "throttled_new" shows any
+ *     under-voltage / clock cap / throttling / soft temperature limit that
+ *     happened during the window.
+ * -I: interrupts handled by core 3 during the window (Linux, /proc/interrupts).
+ * Headroom: the worst wake-up and the worst wake-up + worst work time (an upper
+ * bound on when a cycle finishes) as a share of the 2 ms period.
  *
  * The window excludes the stack's start-up: only what happened between the two
  * calls counts. Percentiles come from the loop's own 1 us wake-up histogram
@@ -148,10 +160,14 @@ static void json_str(const char *s)
 
 int main(int argc, char **argv)
 {
-    const char *save_path = NULL, *base_path = NULL, *label = "run", *profile = "?";
+    const char *save_path = NULL, *base_path = NULL, *end_path = NULL, *label = "run", *profile = "?", *thermal = NULL;
+    long long irq3 = -1;
     int opt;
-    while ((opt = getopt(argc, argv, "S:b:l:p:h")) != -1) {
+    while ((opt = getopt(argc, argv, "S:b:e:l:p:T:I:h")) != -1) {
         switch (opt) {
+        case 'T': thermal = optarg; break;
+        case 'e': end_path = optarg; break;
+        case 'I': irq3 = atoll(optarg); break;
         case 'S': save_path = optarg; break;
         case 'b': base_path = optarg; break;
         case 'l': label = optarg; break;
@@ -175,6 +191,10 @@ int main(int argc, char **argv)
             return 1;
         }
         return 0;
+    }
+    if (end_path && load(end_path, &now) != 0) {
+        fprintf(stderr, "ulreport: cannot read %s\n", end_path);
+        return 1;
     }
     struct counts base;
     memset(&base, 0, sizeof(base));
@@ -228,6 +248,35 @@ int main(int argc, char **argv)
            "\"over_%u\": %llu},\n",
            pct(h, total, 0.5), pct(h, total, 0.9), pct(h, total, 0.99), pct(h, total, 0.999), pct(h, total, 0.9999),
            max_bucket, UL_HIST_US, (unsigned long long)h[UL_HIST_US]);
+    {
+        uint64_t period_us = UL_PERIOD_NS / 1000, work_us = atomic_load(&v.cmd->stats.work_max_ns) / 1000;
+        int wmax = max_bucket < 0 ? 0 : max_bucket;
+        printf("  \"headroom\": {\"period_us\": %llu, \"worst_wake_us\": %d%s, \"worst_wake_pct\": %.1f, "
+               "\"worst_finish_bound_us\": %llu, \"worst_finish_bound_pct\": %.1f},\n",
+               (unsigned long long)period_us, wmax, h[UL_HIST_US] ? ", \"wake_overflowed\": true" : "",
+               100.0 * wmax / (double)period_us, (unsigned long long)(wmax + work_us),
+               100.0 * (double)(wmax + work_us) / (double)period_us);
+    }
+    if (thermal) {
+        FILE *f = fopen(thermal, "r");
+        double t[2];
+        unsigned long thr[2];
+        unsigned long long hz[2];
+        int n = 0;
+        while (f && n < 2 && fscanf(f, "%lf %lx %llu", &t[n], &thr[n], &hz[n]) == 3)
+            n++;
+        if (f)
+            fclose(f);
+        if (n == 2)
+            printf("  \"thermal\": {\"temp_c_start\": %.1f, \"temp_c_end\": %.1f, \"arm_mhz_start\": %llu, "
+                   "\"arm_mhz_end\": %llu, \"throttled_start\": \"0x%lx\", \"throttled_end\": \"0x%lx\", "
+                   "\"throttled_new\": \"0x%lx\"},\n",
+                   t[0], t[1], hz[0] / 1000000, hz[1] / 1000000, thr[0], thr[1], (thr[1] & ~thr[0]) | (thr[1] & 0xfu));
+        else
+            printf("  \"thermal\": null,\n");
+    }
+    if (irq3 >= 0)
+        printf("  \"cpu3_irqs\": %lld,\n", irq3);
     printf("  \"whole_run\": {\"wake_max_us\": %llu, \"work_max_us\": %llu},\n",
            (unsigned long long)(atomic_load(&v.cmd->stats.wake_max_ns) / 1000),
            (unsigned long long)(atomic_load(&v.cmd->stats.work_max_ns) / 1000));
