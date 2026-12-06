@@ -159,6 +159,20 @@ int os_set_affinity(unsigned mask)
     return ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT, &m) == -1 ? -1 : 0;
 }
 
+int os_get_affinity(unsigned *mask)
+{
+    /* zero masks: nothing is changed, the current ones are returned */
+    struct {
+        int size;
+        unsigned runmask[1];
+        unsigned inherit[1];
+    } m = { 1, { 0 }, { 0 } };
+    if (ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT, &m) == -1)
+        return -1;
+    *mask = m.runmask[0];
+    return 0;
+}
+
 /* ---- RP1 ---- */
 
 volatile uint32_t *os_map_rp1(uint64_t phys, size_t len)
@@ -243,8 +257,14 @@ int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
     ns_to_ts(sb->budget_ns, &sp.sched_ss_init_budget);
     ns_to_ts(sb->period_ns, &sp.sched_ss_repl_period);
     sp.sched_ss_max_repl = 10;
-    int rc = pthread_setschedparam(pthread_self(), SCHED_SPORADIC, &sp);
-    if (rc == 0)
+    int rc;
+    if (sb->budget_ns == 0) {
+        rc = pthread_setschedparam(pthread_self(), SCHED_RR, &sp);
+        if (rc == 0)
+            rep(&p, &left, "ok cpu-budget: none asked; SCHED_RR priority %d\n", sb->prio);
+        else
+            FAILED("cpu-budget", rc);
+    } else if ((rc = pthread_setschedparam(pthread_self(), SCHED_SPORADIC, &sp)) == 0)
         rep(&p, &left, "ok cpu-budget: SCHED_SPORADIC priority %d for %llu us per %llu us, then priority %d\n",
             sb->prio, (unsigned long long)(sb->budget_ns / 1000), (unsigned long long)(sb->period_ns / 1000),
             sb->low_prio);

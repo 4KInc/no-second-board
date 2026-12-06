@@ -91,6 +91,8 @@ void os_link_close(struct os_link *l);
 /* ---- CPU affinity ------------------------------------------------------ */
 /* Restrict the calling thread, and threads it creates later, to the CPUs in `mask`. */
 int os_set_affinity(unsigned mask);
+/* The calling thread's current CPU mask (to put it back after moving it). 0 on success. */
+int os_get_affinity(unsigned *mask);
 
 /* ---- RP1 registers (Pi 5) ---------------------------------------------- */
 /* Map `len` bytes of RP1 registers at CPU physical address `phys`, uncached. NULL on error. */
@@ -105,8 +107,10 @@ int os_loopd_call(const char *node, const char *write_text, char *out, size_t si
 /* Called once by the process itself, as root, before it does anything else.
  * Each kernel applies its own native mechanisms (os_qnx.c / os_linux.c):
  *   CPU budget  QNX: SCHED_SPORADIC (prio for budget_ns per period_ns, then
- *               low_prio).  Linux: cgroup v2 cpu.max (budget per period),
- *               SCHED_OTHER nice 10 (prio and low_prio unused).
+ *               low_prio).  Linux: cgroup v2 cpu.max (budget per period) in
+ *               /sys/fs/cgroup/sp2k-<name>, SCHED_OTHER nice 10 (prio and
+ *               low_prio unused). budget_ns = 0: no budget (QNX: SCHED_RR at
+ *               prio; Linux: cpu.max "max").
  *   cores       cpu_mask (QNX 8 accepts one core or all: the lowest core in the
  *               mask is used and reported).
  *   memory      RLIMIT_AS = mem_bytes.
@@ -120,6 +124,7 @@ int os_loopd_call(const char *node, const char *write_text, char *out, size_t si
  * One report line per measure: "ok <what>: <detail>" / "FAIL <what>: <error>"
  * / "info <what>: <detail>". Returns 0 if every measure applied. */
 struct os_sandbox {
+    const char *name;           /* Linux cgroup sp2k-<name>; NULL = "advisor" */
     unsigned uid, gid;
     unsigned cpu_mask;
     int prio, low_prio;

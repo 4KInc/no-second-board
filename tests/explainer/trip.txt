@@ -1,0 +1,6 @@
+- Servo power (outputs): off; the safety system cut it (safety trip, reason: heartbeat lost).
+- Safety trips since start: 1. Last trip reason: heartbeat lost.
+- Control loop: 412880 cycles at 500 Hz, 0 missed deadlines, worst wake-up 61 microseconds.
+- Target angle (setpoint): 45.0 degrees.
+- Measured joint angle: 44.8 degrees. Servo current: 5 mA.
+- The AI advisor has raised no alarm and given no advice.

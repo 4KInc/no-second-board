@@ -13,4 +13,6 @@ ssh -o MACs=hmac-sha2-256 "$host" 'mkdir -p ul/.incoming && rm -f ul/.incoming/*
 scp -q -o MACs=hmac-sha2-256 "$repo"/build/aarch64le/* "$repo"/scripts/target/*.sh "$repo"/scripts/target/*.xml \
   "$host":ul/.incoming/
 ssh -o MACs=hmac-sha2-256 "$host" 'for f in ul/.incoming/*; do mv -f "$f" ul/ || exit 1; done'
+ssh -o MACs=hmac-sha2-256 "$host" 'mkdir -p ul/explainer'
+scp -q -o MACs=hmac-sha2-256 "$repo"/tests/explainer/*.txt "$host":ul/explainer/
 echo "deployed to $host:ul/  (on the Pi as root: sh ~qnxuser/ul/fake-demo.sh)"

@@ -19,7 +19,7 @@ def main(path):
     b = [p99["baseline-1"], p99["baseline-2"]]
     noise = max(2, abs(b[0] - b[1]))
     limit = max(b) + noise
-    print(f"**{r['os']} {r['kernel'].split()[0]}**, {r['window_s']} s windows, `{path}`\n")
+    print(f"**{r['os']} {r['kernel'].split()[0]}**, {r.get('target', 'advisor')}, {r['window_s']} s windows, `{path}`\n")
     print(f"p99 limit: worse baseline {max(b)} us + noise {noise} us = {limit} us\n")
     print("| Window | Cycles | Missed | Trips | p50 us | p99 us | p99.9 us | Max us | Verdict |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---|")

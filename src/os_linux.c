@@ -151,6 +151,18 @@ int os_set_affinity(unsigned mask)
     return sched_setaffinity(0, sizeof(set), &set); /* 0 = this thread; new threads inherit */
 }
 
+int os_get_affinity(unsigned *mask)
+{
+    cpu_set_t set;
+    if (sched_getaffinity(0, sizeof(set), &set) != 0)
+        return -1;
+    *mask = 0;
+    for (unsigned i = 0; i < 32; i++)
+        if (CPU_ISSET(i, &set))
+            *mask |= 1u << i;
+    return 0;
+}
+
 /* ---- RP1 ---- */
 
 /* /dev/gpiomem0 on the Pi 5 kernel maps RP1's GPIO area: IO_BANK0 at offset 0,
@@ -234,7 +246,6 @@ int os_loopd_call(const char *node, const char *write_text, char *out, size_t si
 #include <sys/resource.h>
 #include <sys/stat.h>
 
-#define SANDBOX_CGROUP "/sys/fs/cgroup/sp2k-advisor"
 
 static void rep(char **p, size_t *left, const char *fmt, ...)
 {
@@ -278,23 +289,28 @@ int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
         FAILED("cores", errno);
 
     /* CPU budget: a cgroup v2 group of its own with cpu.max */
+    char SANDBOX_CGROUP[128], path[192];
+    snprintf(SANDBOX_CGROUP, sizeof(SANDBOX_CGROUP), "/sys/fs/cgroup/sp2k-%s", sb->name ? sb->name : "advisor");
+#define CG(file) (snprintf(path, sizeof(path), "%s/%s", SANDBOX_CGROUP, file), path)
     char buf[64];
     int e = 0;
     if (mkdir(SANDBOX_CGROUP, 0755) != 0 && errno != EEXIST)
         e = errno;
-    if (!e && access(SANDBOX_CGROUP "/cpu.max", W_OK) != 0)
+    if (!e && access(CG("cpu.max"), W_OK) != 0)
         write_file("/sys/fs/cgroup/cgroup.subtree_control", "+cpu"); /* enable the cpu controller below the root */
-    snprintf(buf, sizeof(buf), "%llu %llu\n", (unsigned long long)(sb->budget_ns / 1000),
-             (unsigned long long)(sb->period_ns / 1000));
+    if (sb->budget_ns)
+        snprintf(buf, sizeof(buf), "%llu %llu\n", (unsigned long long)(sb->budget_ns / 1000),
+                 (unsigned long long)(sb->period_ns / 1000));
+    else
+        snprintf(buf, sizeof(buf), "max\n");
     if (!e)
-        e = write_file(SANDBOX_CGROUP "/cpu.max", buf);
+        e = write_file(CG("cpu.max"), buf);
     if (!e) {
         snprintf(buf, sizeof(buf), "%d\n", (int)getpid());
-        e = write_file(SANDBOX_CGROUP "/cgroup.procs", buf);
+        e = write_file(CG("cgroup.procs"), buf);
     }
     if (!e)
-        rep(&p, &left, "ok cpu-budget: cgroup v2 %s cpu.max %llu us per %llu us\n", SANDBOX_CGROUP,
-            (unsigned long long)(sb->budget_ns / 1000), (unsigned long long)(sb->period_ns / 1000));
+        rep(&p, &left, "ok cpu-budget: cgroup v2 %s cpu.max %s", SANDBOX_CGROUP, buf);
     else
         FAILED("cpu-budget", e);
     /* cores, enforced: the cgroup's cpuset, which the process cannot widen */
@@ -305,9 +321,9 @@ int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
             snprintf(cpus + n, sizeof(cpus) - n, "%s%u", n ? "," : "", c);
         }
     strcat(cpus, "\n");
-    if (access(SANDBOX_CGROUP "/cpuset.cpus", W_OK) != 0)
+    if (access(CG("cpuset.cpus"), W_OK) != 0)
         write_file("/sys/fs/cgroup/cgroup.subtree_control", "+cpuset");
-    e = write_file(SANDBOX_CGROUP "/cpuset.cpus", cpus);
+    e = write_file(CG("cpuset.cpus"), cpus);
     if (!e)
         rep(&p, &left, "ok cores-enforced: cgroup cpuset.cpus %.*s\n", (int)strcspn(cpus, "\n"), cpus);
     else

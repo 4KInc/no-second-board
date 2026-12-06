@@ -1,0 +1,8 @@
+- Servo power (outputs): on.
+- Safety trips since start: 0. Last trip reason: none.
+- Control loop: 91245 cycles at 500 Hz, 0 missed deadlines, worst wake-up 51 microseconds.
+- Target angle (setpoint): 90.0 degrees.
+- Measured joint angle: 90.0 degrees. Servo current: 126 mA.
+- 172.0 seconds ago the AI advisor detected obstruction (servo current 120.2 mA where 80.7 mA was expected, joint at 90.0 degrees) and asked the controller to hold the joint where it was; the controller accepted.
+- 156.4 seconds ago the AI advisor cleared its obstruction alarm.
+- 15.1 seconds ago the AI advisor detected obstruction (servo current 119.4 mA where 80.7 mA was expected, joint at 90.0 degrees) and asked the controller to hold the joint where it was; the controller accepted.

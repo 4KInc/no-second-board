@@ -1,7 +1,8 @@
 #!/bin/sh
-# Create the two groups loopd's access table uses (as root), on QNX or Linux:
+# Create the groups loopd's access table uses (as root), on QNX or Linux:
 #   sp2k-op      (gid 5201) may write the raw setpoint; qnxuser / the Linux user is added
 #   sp2k-advise  (gid 5202) may write /dev/loop/advise; the advisor runs as uid 5210 in it
+#   sp2k-explain (gid 5203) no loopd node accepts it; llm_explainer runs as uid 5220 in it
 #   sh advise-groups.sh [operator-user]     default: qnxuser on QNX, $SUDO_USER on Linux
 # Restart loopd afterwards (it resolves the groups at start).
 set -eu
@@ -18,3 +19,4 @@ add() { # <name> <gid> <members>
 }
 add sp2k-op 5201 "$opuser"
 add sp2k-advise 5202 ""
+add sp2k-explain 5203 ""

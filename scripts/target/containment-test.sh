@@ -1,8 +1,12 @@
 #!/bin/sh
-# Containment of the AI advisor (as root; our slm running the stack; the
-# advisor installed and calibrated: advisor-install.sh, advisor-demo.sh).
-#   sh containment-test.sh [window_seconds]        default 60
-# The advisor runs sandboxed (ai_advisor -Z: os_sandbox_self). Six windows,
+# Containment of an AI process (as root; our slm running the stack):
+#   sh containment-test.sh [window_seconds] [advisor|explainer]   default 60 advisor
+# advisor:   ai_advisor -Z, installed and calibrated (advisor-install.sh, advisor-demo.sh)
+# explainer: llm_explainer -Z in service mode (a question every 5 s, so the
+#            language model is computing most of the time), installed with
+#            explainer-install.sh; its probe also tries to write HOLD to loopd
+#            (it has no command rights) and allocates past its 1.5 GB limit
+# Either runs sandboxed (os_sandbox_self). Six windows,
 # each measured with ulreport between two counter snapshots, the joint
 # holding at 90 deg:
 #   baseline-1  advisor watching
@@ -22,30 +26,38 @@
 set -u
 d=$(cd "$(dirname "$0")" && pwd)
 W=${1:-60}
-case $(uname -s) in QNX) A=/data/sp2k/advisor ;; *) A=/opt/sp2k/advisor ;; esac
-LOG=/tmp/sp2k-advisor-containment.log
+T=${2:-advisor}
+case $(uname -s) in QNX) A=/data/sp2k/advisor; E=/data/sp2k/explainer ;; *) A=/opt/sp2k/advisor; E=/opt/sp2k/explainer ;; esac
+case $T in advisor) P=ai_advisor ;; explainer) P=llm_explainer ;; *) echo "containment-test: advisor or explainer"; exit 2 ;; esac
+LOG=/tmp/sp2k-$T-containment.log
 mkdir -p "$d/results"
-out="$d/results/containment-$(uname -s | tr 'A-Z' 'a-z')-$(date +%Y%m%d-%H%M%S).json"
+os=$(uname -s | tr 'A-Z' 'a-z')
+out="$d/results/containment-$os-$(date +%Y%m%d-%H%M%S).json"
+[ $T = explainer ] && out="$d/results/containment-$os-explainer-$(date +%Y%m%d-%H%M%S).json"
 adv_pid() {
-  if [ "$(uname -s)" = QNX ]; then pidin -F "%a %N" | awk '$2 ~ /ai_advisor$/ {print $1; exit}'
-  else pgrep -x ai_advisor | head -1; fi
+  if [ "$(uname -s)" = QNX ]; then pidin -F "%a %N" | awk -v p="$P" '$2 ~ p"$" {print $1; exit}'
+  else pgrep -x $P | head -1; fi
 }
-adv_start() { "$A"/bin/ai_advisor -Z -S $((W - 10)) -l "$A/state/cal.txt" >> $LOG 2>&1 & sleep 2; }
+adv_start() {
+  if [ $T = advisor ]; then "$A"/bin/ai_advisor -Z -S $((W - 10)) -l "$A/state/cal.txt" >> $LOG 2>&1 & sleep 2
+  else "$E"/bin/llm_explainer -Z -m "$E/model.gguf" -L 5 -S $((W - 10)) >> $LOG 2>/dev/null & sleep 16; fi  # model load ~12 s
+}
 rearm() { n=0; while [ $n -lt 30 ]; do "$d"/loopctl arm >/dev/null 2>&1; "$d"/loopctl status | grep -q '"outputs":"on"' && return; sleep 0.1; n=$((n + 1)); done; }
 
-[ -s "$A/state/cal.txt" ] || { echo "containment-test: no calibration in $A/state (run advisor-demo.sh first)"; exit 1; }
+[ $T = explainer ] || [ -s "$A/state/cal.txt" ] || { echo "containment-test: no calibration in $A/state (run advisor-demo.sh first)"; exit 1; }
+[ $T = advisor ] || [ -x "$E/bin/llm_explainer" ] || { echo "containment-test: run explainer-install.sh first"; exit 1; }
 # our slm runs the advisor normally: take it from slm for the test, give it back at the end
 SLMCTL=""
 [ -e /dev/sp2k/slm ] && slmctl -n /dev/sp2k/slm "listall" 2>/dev/null | grep -q ai_advisor && SLMCTL="slmctl -n /dev/sp2k/slm"
 [ -n "$SLMCTL" ] && { $SLMCTL "stop ai_advisor"; sleep 1; trap '$SLMCTL "start ai_advisor"' EXIT; }
-if [ "$(uname -s)" = QNX ]; then slay -f -Q ai_advisor 2>/dev/null; else pkill -x ai_advisor; fi
-sh "$d/advisor-install.sh" >/dev/null
+if [ "$(uname -s)" = QNX ]; then slay -f -Q $P 2>/dev/null; else pkill -x $P; fi
+[ $T = advisor ] && sh "$d/advisor-install.sh" >/dev/null
 : > $LOG
 "$d"/fault_injector fake none >/dev/null 2>&1
 rearm
 "$d"/loopctl setpoint 90 >/dev/null
 adv_start
-[ -n "$(adv_pid)" ] || { echo "containment-test: advisor did not start:"; cat $LOG; exit 1; }
+[ -n "$(adv_pid)" ] || { echo "containment-test: $P did not start:"; cat $LOG; exit 1; }
 sleep 3
 
 windows=""
@@ -68,13 +80,13 @@ window freeze     'kill -STOP $(adv_pid)' 'kill -CONT $(adv_pid)'
 window spin       'kill -USR1 $(adv_pid)'
 window probe      'kill -USR2 $(adv_pid)'
 window baseline-2 ":"
-if [ "$(uname -s)" = QNX ]; then slay -f -Q ai_advisor 2>/dev/null; else pkill -x ai_advisor; fi
+if [ "$(uname -s)" = QNX ]; then slay -f -Q $P 2>/dev/null; else pkill -x $P; fi
 
 {
   printf '{"os": "%s", "kernel": "%s %s", "window_s": %s,\n "windows": {\n' "$(uname -s)" "$(uname -r)" "$(uname -v)" "$W"
   sep=""
   for n in $windows; do printf '%s  "%s": ' "$sep" "$n"; cat /tmp/cont-$n.json; sep=","; done
-  printf ' },\n "advisor_log": [\n'
+  printf ' },\n "target": "%s",\n "advisor_log": [\n' "$T"
   grep '^{' $LOG | sed '$!s/$/,/; s/^/  /'
   printf ' ]\n}\n'
 } > "$out"

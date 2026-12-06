@@ -109,6 +109,8 @@ loopd runs at priority 65, but on QNX a server thread runs at the priority of th
 | Model | statistical backend, frozen after calibration (`adapt: frozen`); calibration from a sweep ([`advisor-calibrate.sh`](../scripts/target/advisor-calibrate.sh)) saved to `state/cal.txt` |
 | Output | `HOLD` and `BACKOFF` through `/dev/loop/advise` only |
 
+The explainer (`llm_explainer -Z`, [llm.md](llm.md)): uid 5220, group `sp2k-explain` (5203, which no loopd node accepts), process on core 0 (QNX) or cores 0-2 (Linux) with its 3 model threads pinned to cores 0-2, no CPU budget (QNX `SCHED_RR` 10; Linux nice 10, cgroup `sp2k-explainer` with `cpu.max` "max"), address space 1.5 GB, the same abilities denied and locked as the advisor.
+
 ## Which configuration each result used
 
 All on QNX 8.0.0 (`2026/06/05-16:21:14EDT`), Pi 5, fixed 1500 MHz, fake servo (no joint wired yet) with the real RP1 GPIO output pins. No Linux result exists yet.
@@ -125,6 +127,11 @@ All on QNX 8.0.0 (`2026/06/05-16:21:14EDT`), Pi 5, fixed 1500 MHz, fake servo (n
 | `containment-qnx-20261206-200901.json` | advisor containment, six windows | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window; no clock or temperature |
 | `faults-qnx-fake-20261206-201717.json` | fault campaign, 80 faults with the advisor under SLM | 80 / 81 / 70 / 65 | per fault | not applicable |
 | `pi-trace-qnx-20261206-142443.md` (+ `.kev.gz`) | kernel trace, priority inheritance through loopd | 80 / 81 / 70 / 65 | 3 s | not applicable (file name in the Mac's local time) |
+| `qnx-llm-20261206-204522.json`, `-205050.json`, `-210046.json` (+ `.llm.log`) | timing with the language model generating on cores 0-2 ([llm.md](llm.md)) | 80 / 81 / 70 / 65 | 300 s | clock, temperature, throttle: yes; preflight stored only in `-210046` (passed in all three) |
+| `llm-bench-qnx-20261206-205643.json` | the model's token rate | not relevant | | not applicable |
+| `explainer-eval-qnx-20261206-212248.jsonl` | the explainer's answers on replayed facts | not relevant | | not applicable |
+| `containment-qnx-explainer-20261206-214038.json` | explainer containment, six windows | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
+| `containment-qnx-20261206-214717.json` | advisor containment, re-run with the shared probe code | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
 
 The final timing runs (300 s, both kernels) use the current harness and priorities and record everything listed at the top of this page.
 

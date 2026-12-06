@@ -25,6 +25,7 @@ The assessor is asking for freedom from interference in the ISO 26262 sense: evi
 | **Timing, seen from outside the OS** | | logic-analyzer captures of the loop's marker pin and output-enable | [pending: captures] |
 | **Memory:** the AI writes to the loop's shared memory or maps the hardware registers | read-only mappings, its own uid, abilities denied and locked | sandbox probe: each forbidden action and the exact error it got | [N] of [N] refused |
 | **Information:** the AI sends bad or too many commands | its only output is `HOLD` or a `BACKOFF` of at most 5 degrees, through loopd, rate-limited | [access test](scripts/target/access-test.sh) | [N] of [N] checks as specified |
+| **Information:** a language model that explains the joint's state to the operator | no command rights at all: its group is accepted by no loopd node | containment test with the explainer: crash, freeze, runaway, probe | [N] missed deadlines; `HOLD` refused with [errno] |
 | **Information:** the AI's requests run loopd at high priority | QNX runs loopd's thread at the client's priority | [kernel trace](scripts/pi-trace.sh) | loopd at [P] while serving the AI |
 | **The loop itself fails** | a separate watchdog cuts the outputs when its heartbeat stops | fault campaign, `control_loop kill` | outputs cut within [T] ms, [N] of [N] |
 
