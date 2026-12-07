@@ -3,7 +3,8 @@
 # Run on the Pi, as root, from the folder holding sp2k-rt-kernel.tar.gz:
 #
 #   sudo sh install-rt-kernel.sh            install, and arm a ONE-SHOT test boot
-#   sudo reboot "0 tryboot"                 boots the RT kernel once
+#   sudo systemctl reboot --reboot-argument="0 tryboot"   boots the RT kernel once
+#     (plain `reboot "0 tryboot"` drops the argument on trixie: tryboot stays 0)
 #   uname -v                                must say PREEMPT_RT
 #   sudo sh install-rt-kernel.sh --permanent   make RT the default (after the test)
 #   sudo sh install-rt-kernel.sh --stock       back to the stock kernel
@@ -36,8 +37,20 @@ esac
 
 [ -f "$tarball" ] || { echo "$tarball not found"; exit 1; }
 ver=$(tar -tzf "$tarball" | sed -n 's#^lib/modules/\([^/]*\)/.*#\1#p' | head -1)
+[ -n "$ver" ] || { echo "no lib/modules/<version> in $tarball"; exit 1; }
 echo "installing $ver"
-tar -xzf "$tarball" -C / --no-same-owner
+# Never unpack into / directly: the archive holds a lib/ directory, and on
+# merged-/usr systems (Debian trixie) /lib is a symlink to usr/lib that tar
+# would replace with a real directory, leaving no dynamic loader and a system
+# that can no longer start any program. Unpack aside, then copy the two parts.
+tmp=$(mktemp -d /var/tmp/sp2k-rt.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+tar -xzf "$tarball" -C "$tmp" --no-same-owner
+[ -f "$tmp/boot/firmware/rt/kernel_2712.img" ] && [ -d "$tmp/lib/modules/$ver" ] || { echo "unexpected archive layout"; exit 1; }
+mkdir -p $fw/rt /usr/lib/modules
+cp -a "$tmp/boot/firmware/rt/." $fw/rt/
+rm -rf "/usr/lib/modules/$ver"
+cp -a "$tmp/lib/modules/$ver" /usr/lib/modules/
 depmod -a "$ver"
 # Same kernel command line as stock, in the place os_prefix reads it from.
 cp $fw/cmdline.txt $fw/rt/cmdline.txt
@@ -46,4 +59,4 @@ cp $fw/config.txt $fw/tryboot.txt
 strip_prefix $fw/tryboot.txt
 printf '\n# sp2k: RT kernel (one-shot tryboot)\n[all]\nos_prefix=rt/\n' >> $fw/tryboot.txt
 ls $fw/rt/kernel_2712.img $fw/rt/bcm2712-rpi-5-b.dtb $fw/rt/overlays/README >/dev/null
-echo "installed. Test it once with:  sudo reboot \"0 tryboot\"   then: uname -v   (expect PREEMPT_RT)"
+echo "installed. Test it once with:  sudo systemctl reboot --reboot-argument=\"0 tryboot\"   then: uname -v   (expect PREEMPT_RT)"
