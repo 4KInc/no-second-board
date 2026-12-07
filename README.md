@@ -22,7 +22,7 @@ The assessor is asking for freedom from interference in the ISO 26262 sense: evi
 |---|---|---|---|
 | **Timing:** the AI crashes, hangs or spins at the highest priority it can get | the loop runs at priority 80, above the non-root ceiling of 63; the AI is non-root, with a CPU budget | [containment test](scripts/target/containment-test.sh): crash, freeze, runaway, probe | [N] missed deadlines, p99 wake-up [X] us vs [Y] us without the AI |
 | **Timing:** the drivers around the loop crash or hang (I2C bus, GPIO, joint driver) | each is an ordinary process, restarted by our own SLM instance | [fault campaign](scripts/target/fault-campaign.sh) | [N] faults, [N] missed deadlines |
-| **Timing, seen from outside the OS** | | logic-analyzer captures of the loop's marker pin and output-enable | [pending: captures] |
+| **Timing, seen from outside the OS** | the same fault campaign, recorded by a logic analyzer on the loop's timing pin, the fault marker and OE | [capture](scripts/e2-capture.sh), [`tools/e2.py`](tools/e2.py) | 80 faults: outputs cut in exactly the 20 the Pi logged, time to safe within 2 us of the Pi's own figure; at most 2.04 ms between loop cycles in the 70 faults the loop survived |
 | **Memory:** the AI writes to the loop's shared memory or maps the hardware registers | read-only mappings, its own uid, abilities denied and locked | sandbox probe: each forbidden action and the exact error it got | [N] of [N] refused |
 | **Information:** the AI sends bad or too many commands | its only output is `HOLD` or a `BACKOFF` of at most 5 degrees, through loopd, rate-limited | [access test](scripts/target/access-test.sh) | [N] of [N] checks as specified |
 | **Information:** a language model that explains the joint's state to the operator | no command rights at all: its group is accepted by no loopd node | containment test with the explainer: crash, freeze, runaway, probe | [N] missed deadlines; `HOLD` refused with [errno] |
@@ -79,7 +79,7 @@ Temperature, clock and throttling are read with `vcgencmd`, the firmware's own t
 - The SD-card writer barely moves the loop; the memory threads cause almost all of the slowdown, and keeping them off the loop's core doesn't remove it.
 - The real model is a gentler load than the synthetic memory threads (worst 161-173 us against 196-209 us).
 - 8-hour soak under the memory load (`results/qnx-soak-20261206-223550.json`): 0 missed in 14,400,094 cycles; p99 101 us, p99.99 162 us, worst 248 us (12.4% of the period), at 1500 MHz throughout, 45.0-54.3 °C, no throttling. The worst case is higher than in any 300 s window: rarer delays only show up over hours.
-- The Linux results and logic-analyzer timing captures are in progress. Earlier 60 s runs at the old priorities (loop at 60) are kept in `results/` and listed in [`docs/configuration.md`](docs/configuration.md); the table uses only the final configuration.
+- The Linux results are in progress. Earlier 60 s runs at the old priorities (loop at 60) are kept in `results/` and listed in [`docs/configuration.md`](docs/configuration.md); the table uses only the final configuration.
 
 Every row comes from a file in [`results/`](results/); `python3 tools/compare.py` rebuilds the table.
 
@@ -102,6 +102,16 @@ Every row comes from a file in [`results/`](results/); `python3 tools/compare.py
 - A frozen joint driver means the loop stops getting fresh samples; it asks for safe outputs after about 53 ms, every time. A crash of the joint driver is restarted (about 3 ms) before the samples go stale, so the outputs stay on.
 - I2C bus driver, BSP GPIO resource manager and AI advisor faults do not reach the loop: no deadline missed, outputs stay on. With the fake servo the joint driver does not use the I2C bus, so the I2C rows show isolation and restart, not how the joint recovers; the campaign is repeated on the real joint.
 - "Degraded" cycles (on time, but the newest sample slightly old) occur at about 3% of cycles with no fault at all (4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`); across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a single fault saw up to 22.
-- Times are software timestamps on `CLOCK_MONOTONIC`, polled every 1 ms; "time to safe" is the watchdog's own trip timestamp minus the fault's. The logic-analyzer captures of the marker pin and OE are the external check (in progress).
+- Times are software timestamps on `CLOCK_MONOTONIC`, polled every 1 ms; "time to safe" is the watchdog's own trip timestamp minus the fault's. They are checked from outside the OS below.
+
+### Seen from outside the OS
+
+The same campaign (80 faults, `results/faults-qnx-fake-20261207-190015.json`) recorded by a logic analyzer at 2 MHz (`results/e2-qnx-fake-20261207-190015.vcd.gz`, 400 s): the loop's timing pin (high while a cycle works), the fault marker (toggled at the instant of each fault) and OE (high = outputs off). [`tools/e2.py`](tools/e2.py) matches each marker edge to the Pi's own record of that fault and reads time to safe as marker edge to OE edge, on the analyzer's clock, not the Pi's.
+
+- The outputs were cut in exactly the 20 faults where the Pi logged a trip (all 10 joint-driver freezes, all 10 loop kills) and in none of the other 60.
+- Time to safe agrees with the Pi's own figure to within 2 us in every one of the 20 (joint-driver freeze 52.646 / 53.483 ms median / max on the analyzer; loop kill 6.733 / 6.938 ms).
+- In the 70 faults the loop survived, the analyzer saw at most 2.04 ms between the starts of two cycles (period 2 ms): no missed deadline, seen from outside.
+- The analyzer's clock runs -6.3 ppm against the Pi's; after a straight-line fit every marker edge lies within 7 us of the time the Pi recorded for that fault.
+- These are times to the OE pin, the signal that switches the PCA9685's outputs off; the PCA9685 is not wired yet, so the servo pulse itself is checked with the real joint.
 
 The exact configuration behind every result (kernels, clocks, priorities, the advisor's sandbox, which run used which settings) is in [`docs/configuration.md`](docs/configuration.md).

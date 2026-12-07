@@ -9,19 +9,19 @@ python3 tools/claims.py --map    # the full list below
 
 ## The assessor's table, row by row
 
-The README's evidence table still has placeholders for the final runs (QNX at the final priorities, PREEMPT_RT, the real joint). What is measured so far, and where:
+The README's evidence table still has placeholders for some rows (PREEMPT_RT, the real joint). What is measured so far, and where:
 
 | README row | Measured so far (QNX 8.0, fake servo) | File | Rebuild with | Still to come |
 |---|---|---|---|---|
 | Timing: the AI crashes, hangs or spins | 6 windows of 60 s (crash, freeze, runaway at FIFO 63 on core 3, probe): 0 missed, 0 trips, p99 12 us in every window, same as without a fault | `containment-qnx-20261206-214717.json` | `python3 tools/containment.py <file>` | Linux run |
 | Timing: the drivers crash or hang | 80 faults (jointd, I2C bus driver, GPIO manager, the loop itself, the advisor): 0 missed in the 70 the loop survived; the advisor came back sandboxed at all 20 of its restarts | `faults-qnx-fake-20261206-223156.json` | `python3 tools/faults.py <file>` | real joint; Linux (the parts that apply) |
 | Timing: hours under load | 8-hour soak, memory load: 0 missed in 14,400,094 cycles, worst 248 us (12.4% of the period), no throttling | `qnx-soak-20261206-223550.json` | `python3 tools/compare.py results/qnx-soak-20261206-223550.json` | Linux soak |
-| Timing, seen from outside the OS | not yet | | | logic-analyzer captures (E2) |
+| Timing, seen from outside the OS | 80 faults recorded by a logic analyzer: outputs cut in exactly the 20 the Pi logged, time to safe within 2 us of the Pi's own, at most 2.04 ms between loop cycles in the 70 faults the loop survived | `e2-qnx-fake-20261207-190015.vcd.gz` + `faults-qnx-fake-20261207-190015.json` | `python3 tools/e2.py <capture> <campaign file>` | the servo pulse itself, on the real joint; Linux |
 | Memory: writes to shared memory, hardware registers | 13 of 16 attempts refused, each with its exact error (shared memory and its mapping `EACCES`, RP1 registers `EPERM`, FIFO above 63 `EPERM`, fork `EPERM`, kill the loop `EPERM`, service names `EINVAL`, 256 MB `ENOMEM`). The other 3 succeed by design: FIFO 62 and 63 (the non-root ceiling, below the stack) and moving onto core 3, which QNX's abilities cannot forbid; the runaway window shows what that costs the loop: nothing measurable | same containment file, `probe` event | `python3 tools/containment.py <file>` | Linux run |
 | Information: bad or too many commands | 28 of 28 node-access checks and 8 of 8 command-limit checks as specified; 30 requests in a burst, 3 accepted, 27 `EAGAIN` | `access-qnx-20261206-193332.json` | the file (`mismatches: 0`) | |
 | Information: the language model explainer | 0 missed, 0 trips in 6 windows with the model answering; `HOLD` refused with `EACCES` | `containment-qnx-explainer-20261206-214038.json` | `python3 tools/containment.py <file>` | Linux run |
 | Information: loopd's priority while serving the AI | loopd ran at 20 for the advisor (its own priority), at 50 for a priority-50 client; a `HOLD` took 66 us send to reply | `pi-trace-qnx-20261206-142443.md` (+ `.kev.gz`, the raw trace) | `scripts/pi-trace.sh` | |
-| The loop itself fails | the watchdog cut the outputs 10 of 10 times, within 7.1 ms (median 6.7) | `faults-qnx-fake-20261206-223156.json`, `control_loop kill` | `python3 tools/faults.py <file>` | logic-analyzer check of OE |
+| The loop itself fails | the watchdog cut the outputs 10 of 10 times, within 7.1 ms (median 6.7) | `faults-qnx-fake-20261206-223156.json`, `control_loop kill` | `python3 tools/faults.py <file>` | checked from outside: see the row above (6.733 / 6.938 ms on the analyzer in the recorded campaign) |
 
 ## Stated without a results file
 
@@ -66,6 +66,10 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | docs/llm.md | model gentler than the memory load, same configuration | `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | ``qnx-mem` max 202 us, `qnx-load` 196-205 us, against 161-173 us here` |
 | README.md | 8-hour soak | `qnx-soak-20261206-223550.json` | `0 missed in 14,400,094 cycles; p99 101 us, p99.99 162 us, worst 248 us (12.4% of the perio` |
 | README.md | soak worst is above every 300 s window | `qnx-soak-20261206-223550.json`, `qnx-idle-20261206-215958.json`, `qnx-disk-20261206-220516.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `The worst case is higher than in any 300 s window` |
+| README.md | outside the OS: trips, time to safe, cycle gaps | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `80 faults: outputs cut in exactly the 20 the Pi logged, time to safe within 2 us of the Pi` |
+| README.md | outside the OS: joint-driver freeze | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `joint-driver freeze 52.646 / 53.483 ms` |
+| README.md | outside the OS: loop kill | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `loop kill 6.733 / 6.938 ms` |
+| README.md | outside the OS: clock fit | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `runs -6.3 ppm against the Pi's; after a straight-line fit every marker edge lies within 7 ` |
 | docs/llm.md | token rate: prompt, depth 0 | `llm-bench-qnx-20261206-205643.json` | `42.56` |
 | docs/llm.md | token rate: generation, depth 0 | `llm-bench-qnx-20261206-205643.json` | `20.16` |
 | docs/llm.md | token rate: prompt, depth 4096 | `llm-bench-qnx-20261206-205643.json` | `21.73` |

@@ -10,6 +10,7 @@ fails `make test-host`. Claims with no results file behind them are listed in
 UNBACKED with where the number was recorded; they are not checked.
 """
 import json
+import math
 import statistics
 import sys
 
@@ -137,6 +138,21 @@ claim("README.md", "8-hour soak", SOAK,
       if sk["window"]["missed"] == 0 and th["arm_mhz_end"] == th["arm_mhz_start"] and th["throttled_new"] == "0x0" else "(soak changed)")
 claim("README.md", "soak worst is above every 300 s window", [SOAK] + TIMING,
       "The worst case is higher than in any 300 s window" if sk["wake_us"]["max_bucket"] > max(load(f)["wake_us"]["max_bucket"] for f in TIMING) else "(not higher)")
+
+sys.path.insert(0, "tools")
+import e2  # noqa: E402
+E2_CAP, E2_RUN = "e2-qnx-fake-20261207-190015.vcd.gz", "faults-qnx-fake-20261207-190015.json"
+e2rows, e2s = e2.analyze(R + E2_CAP, R + E2_RUN)
+claim("README.md", "outside the OS: trips, time to safe, cycle gaps", [E2_CAP, E2_RUN],
+      f"{e2s['faults']} faults: outputs cut in exactly the {e2s['trips']} the Pi logged, time to safe within "
+      f"{math.ceil(e2s['max_diff_us'] - 1e-6)} us of the Pi's own figure; at most {e2s['survived_max_gap_ms']:.2f} ms between loop cycles "
+      f"in the {e2s['survived']} faults the loop survived" if e2s["trips_agree"] else "(trips disagree)")
+for tg, fl, label in [("jointd", "freeze", "joint-driver freeze"), ("control_loop", "kill", "loop kill")]:
+    ext = [r["ext_time_to_safe_ms"] for r in e2rows if r["target"] == tg and r["fault"] == fl]
+    claim("README.md", f"outside the OS: {label}", [E2_CAP, E2_RUN],
+          f"{label} {statistics.median(ext):.3f} / {max(ext):.3f} ms")
+claim("README.md", "outside the OS: clock fit", [E2_CAP, E2_RUN],
+      f"runs {e2s['ppm']:.1f} ppm against the Pi's; after a straight-line fit every marker edge lies within {e2s['marker_resid_us']:.0f} us")
 
 # --- docs/llm.md: token rate, explainer evaluation, explainer containment
 bench = load(BENCH)
