@@ -78,7 +78,8 @@ Temperature, clock and throttling are read with `vcgencmd`, the firmware's own t
 - With a real language model (Qwen2.5-0.5B on llama.cpp, ported to QNX: [docs/llm.md](docs/llm.md)) generating text on the other three cores, the loop missed nothing in three 300 s windows.
 - The SD-card writer barely moves the loop; the memory threads cause almost all of the slowdown, and keeping them off the loop's core doesn't remove it.
 - The real model is a gentler load than the synthetic memory threads (worst 161-173 us against 196-209 us).
-- An 8-hour run, the Linux results and logic-analyzer timing captures are in progress. Earlier 60 s runs at the old priorities (loop at 60) are kept in `results/` and listed in [`docs/configuration.md`](docs/configuration.md); the table uses only the final configuration.
+- 8-hour soak under the memory load (`results/qnx-soak-20261206-223550.json`): 0 missed in 14,400,094 cycles; p99 101 us, p99.99 162 us, worst 248 us (12.4% of the period), at 1500 MHz throughout, 45.0-54.3 °C, no throttling. The worst case is higher than in any 300 s window: rarer delays only show up over hours.
+- The Linux results and logic-analyzer timing captures are in progress. Earlier 60 s runs at the old priorities (loop at 60) are kept in `results/` and listed in [`docs/configuration.md`](docs/configuration.md); the table uses only the final configuration.
 
 Every row comes from a file in [`results/`](results/); `python3 tools/compare.py` rebuilds the table.
 

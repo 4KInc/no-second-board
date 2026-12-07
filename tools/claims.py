@@ -127,6 +127,17 @@ claim("README.md", "advisor sandboxed at every start in the campaign", FAULTS,
 claim("docs/llm.md", "model gentler than the memory load, same configuration", [MEM] + LOAD + LLM,
       f"`qnx-mem` max {load(MEM)['wake_us']['max_bucket']} us, `qnx-load` {min(load(f)['wake_us']['max_bucket'] for f in LOAD)}-{max(load(f)['wake_us']['max_bucket'] for f in LOAD)} us, against {min(llm_max)}-{max(llm_max)} us here")
 
+SOAK = "qnx-soak-20261206-223550.json"
+sk = load(SOAK)
+th = sk["thermal"]
+claim("README.md", "8-hour soak", SOAK,
+      f"0 missed in {sk['window']['cycles']:,} cycles; p99 {sk['wake_us']['p99']} us, p99.99 {sk['wake_us']['p99_99']} us, "
+      f"worst {sk['wake_us']['max_bucket']} us ({100 * sk['wake_us']['max_bucket'] / sk['period_us']:.1f}% of the period), "
+      f"at {th['arm_mhz_start']} MHz throughout, {th['temp_c_start']:.1f}-{th['temp_c_end']:.1f} °C, no throttling"
+      if sk["window"]["missed"] == 0 and th["arm_mhz_end"] == th["arm_mhz_start"] and th["throttled_new"] == "0x0" else "(soak changed)")
+claim("README.md", "soak worst is above every 300 s window", [SOAK] + TIMING,
+      "The worst case is higher than in any 300 s window" if sk["wake_us"]["max_bucket"] > max(load(f)["wake_us"]["max_bucket"] for f in TIMING) else "(not higher)")
+
 # --- docs/llm.md: token rate, explainer evaluation, explainer containment
 bench = load(BENCH)
 for b in bench:
