@@ -167,25 +167,35 @@ int os_get_affinity(unsigned *mask)
 
 /* /dev/gpiomem0 on the Pi 5 kernel maps RP1's GPIO area: IO_BANK0 at offset 0,
  * SYS_RIO0 at 0x10000, PADS_BANK0 at 0x20000 (0x30000 bytes). It needs no
- * root, only the gpio group. Anything else falls back to /dev/mem. */
+ * root, only the gpio group. The driver only accepts a mapping that starts at
+ * offset 0 and covers the whole window (6.18.66-rt, 16 KB pages: any smaller
+ * or offset mapping fails with EINVAL), so the window is mapped once and the
+ * caller gets a pointer into it. Anything else, or a failure, uses /dev/mem. */
 #define RP1_GPIOMEM_BASE 0x1f000d0000ull
 #define RP1_GPIOMEM_LEN  0x30000ull
 
-volatile uint32_t *os_map_rp1(uint64_t phys, size_t len)
+static volatile uint8_t *gpiomem_window;
+
+static volatile uint32_t *map_dev(const char *dev, off_t off, size_t len)
 {
-    const char *dev = "/dev/mem";
-    off_t off = (off_t)phys;
-    if (phys >= RP1_GPIOMEM_BASE && phys + len <= RP1_GPIOMEM_BASE + RP1_GPIOMEM_LEN &&
-        access("/dev/gpiomem0", R_OK | W_OK) == 0) {
-        dev = "/dev/gpiomem0";
-        off = (off_t)(phys - RP1_GPIOMEM_BASE);
-    }
     int fd = open(dev, O_RDWR | O_SYNC | O_CLOEXEC);
     if (fd == -1)
         return NULL;
     void *p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, off);
     close(fd);
     return p == MAP_FAILED ? NULL : (volatile uint32_t *)p;
+}
+
+volatile uint32_t *os_map_rp1(uint64_t phys, size_t len)
+{
+    if (phys >= RP1_GPIOMEM_BASE && phys + len <= RP1_GPIOMEM_BASE + RP1_GPIOMEM_LEN &&
+        access("/dev/gpiomem0", R_OK | W_OK) == 0) {
+        if (!gpiomem_window)
+            gpiomem_window = (volatile uint8_t *)map_dev("/dev/gpiomem0", 0, RP1_GPIOMEM_LEN);
+        if (gpiomem_window)
+            return (volatile uint32_t *)(gpiomem_window + (phys - RP1_GPIOMEM_BASE));
+    }
+    return map_dev("/dev/mem", (off_t)phys, len);
 }
 
 /* ---- loopd client: one request per connection on "sp2k/loopd" ----
