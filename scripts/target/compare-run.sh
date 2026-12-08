@@ -125,6 +125,13 @@ sed 's/^/   preflight /' /tmp/cmp-preflight.txt
 LP=""; rm -f /tmp/cmp-thermal.log
 VC=""; command -v vcgencmd >/dev/null 2>&1 && [ -z "$SIM" ] && VC=1
 [ -n "$VC" ] && thermal > /tmp/cmp-thermal.log && sleep 1
+# The kernel's scaling_cur_freq said 1500 MHz while the firmware measured the
+# ARM clock at 2400 MHz in one Linux run started 19 s after boot: check the
+# firmware's own measurement too, on both kernels, before the window opens.
+if [ -s /tmp/cmp-thermal.log ]; then
+  mhz=$(awk '{ printf "%d", $3 / 1000000 }' /tmp/cmp-thermal.log)
+  [ "$mhz" -ge 1485 ] && [ "$mhz" -le 1515 ] || { echo "== ARM clock measured at $mhz MHz, not 1500: no run"; exit 1; }
+fi
 I0=$(irq3)
 "$d"/ulreport -S /tmp/cmp-base.txt || exit 1
 
