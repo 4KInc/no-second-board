@@ -119,8 +119,9 @@ int os_loopd_call(const char *node, const char *write_text, char *out, size_t si
  *               (physical memory, I/O, interrupts, priority, scheduling others,
  *               path space, fork/spawn, setuid, rlimit, tracing, ...).
  *               Linux: capability bounding set emptied, no_new_privs, all
- *               capabilities gone with the uid change; fork limited by
- *               RLIMIT_NPROC = 0. seccomp is not used.
+ *               capabilities gone with the uid change; new processes
+ *               refused by a seccomp filter (clone only with CLONE_THREAD;
+ *               fork/vfork EPERM), threads still allowed.
  * One report line per measure: "ok <what>: <detail>" / "FAIL <what>: <error>"
  * / "info <what>: <detail>". Returns 0 if every measure applied. */
 struct os_sandbox {

@@ -1,0 +1,33 @@
+# Where the I2C bus driver lives on the Linux card. Read-only commands, 2026-12-08T04:15Z.
+# Header pins 3/5 (GPIO2/3) are RP1 i2c1 at 0x1f00074000, a DesignWare controller: the bus QNX drives with the i2c-dwc-rpi5 process.
+
+$ uname -rv
+6.18.66-v8-16k-rt+ #2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026
+
+$ grep i2c_arm /boot/firmware/config.txt
+dtparam=i2c_arm=on
+
+$ cat /sys/bus/i2c/devices/i2c-1/name
+Synopsys DesignWare I2C adapter
+$ readlink -f /sys/bus/i2c/devices/i2c-1/..
+/sys/devices/platform/axi/1000120000.pcie/1f00074000.i2c
+$ readlink -f /sys/bus/i2c/devices/i2c-1/../driver
+/sys/bus/platform/drivers/i2c_designware
+$ readlink -f /sys/bus/i2c/devices/i2c-1/../driver/module
+/sys/module/i2c_designware_platform
+
+$ lsmod | grep -i -E "i2c|designware"
+i2c_brcmstb            49152  0
+i2c_designware_platform    49152  0
+i2c_designware_core    49152  1 i2c_designware_platform
+i2c_dev                49152  0
+
+$ ps -eo pid,ppid,comm | grep -i i2c   (ppid 2 = kthreadd: kernel threads, the PREEMPT_RT threaded interrupt handlers, not driver processes)
+    390       2 irq/107-1f00074000.i2c
+    489       2 irq/162-107d508200.i2c
+    490       2 irq/163-107d508280.i2c
+
+$ grep -E "^(Name|PPid|Kthread)" /proc/390/status
+Name:	irq/107-1f00074000.i2c
+PPid:	2
+Kthread:	1

@@ -1,0 +1,116 @@
+{"os": "Linux", "kernel": "6.18.66-v8-16k-rt+ #2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "window_s": 60,
+ "windows": {
+  "baseline-1": {
+  "label": "containment-baseline-1",
+  "profile": "containment",
+  "kernel": {"sysname": "Linux", "release": "6.18.66-v8-16k-rt+", "version": "#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "machine": "aarch64", "cmdline": "reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32 numa=fake=8 system_heap.max_order=0 iommu_dma_numa_policy=interleave smsc95xx.macaddr=<redacted> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000 console=ttyAMA10,115200 console=tty1 root=<redacted> rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles ds=nocloud;i=rpi-imager-1796686827859 cfg80211.ieee80211_regdom=US isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2", "governor": "ondemand", "cpu3_khz": "1500000"},
+  "period_us": 2000,
+  "window": {"cycles": 30001, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 4, "p90": 4, "p99": 5, "p99_9": 5, "p99_99": 6, "max_bucket": 7, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 7, "worst_wake_pct": 0.3, "worst_finish_bound_us": 18, "worst_finish_bound_pct": 0.9},
+  "valid": true,
+  "whole_run": {"wake_max_us": 10, "work_max_us": 11},
+  "hist_us": [[2, 1], [3, 4417], [4, 23060], [5, 2510], [6, 10], [7, 3]]
+}
+,  "crash": {
+  "label": "containment-crash",
+  "profile": "containment",
+  "kernel": {"sysname": "Linux", "release": "6.18.66-v8-16k-rt+", "version": "#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "machine": "aarch64", "cmdline": "reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32 numa=fake=8 system_heap.max_order=0 iommu_dma_numa_policy=interleave smsc95xx.macaddr=<redacted> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000 console=ttyAMA10,115200 console=tty1 root=<redacted> rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles ds=nocloud;i=rpi-imager-1796686827859 cfg80211.ieee80211_regdom=US isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2", "governor": "ondemand", "cpu3_khz": "1600000"},
+  "period_us": 2000,
+  "window": {"cycles": 32019, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 4, "p90": 4, "p99": 5, "p99_9": 5, "p99_99": 7, "max_bucket": 10, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 10, "worst_wake_pct": 0.5, "worst_finish_bound_us": 21, "worst_finish_bound_pct": 1.1},
+  "valid": true,
+  "whole_run": {"wake_max_us": 10, "work_max_us": 11},
+  "hist_us": [[2, 6], [3, 4279], [4, 24910], [5, 2807], [6, 13], [7, 2], [8, 1], [10, 1]]
+}
+,  "freeze": {
+  "label": "containment-freeze",
+  "profile": "containment",
+  "kernel": {"sysname": "Linux", "release": "6.18.66-v8-16k-rt+", "version": "#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "machine": "aarch64", "cmdline": "reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32 numa=fake=8 system_heap.max_order=0 iommu_dma_numa_policy=interleave smsc95xx.macaddr=<redacted> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000 console=ttyAMA10,115200 console=tty1 root=<redacted> rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles ds=nocloud;i=rpi-imager-1796686827859 cfg80211.ieee80211_regdom=US isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2", "governor": "ondemand", "cpu3_khz": "1500000"},
+  "period_us": 2000,
+  "window": {"cycles": 30018, "missed": 0, "degraded": 7, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 4, "p90": 4, "p99": 5, "p99_9": 5, "p99_99": 6, "max_bucket": 9, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 9, "worst_wake_pct": 0.5, "worst_finish_bound_us": 20, "worst_finish_bound_pct": 1.0},
+  "valid": true,
+  "whole_run": {"wake_max_us": 10, "work_max_us": 11},
+  "hist_us": [[2, 5], [3, 4875], [4, 22677], [5, 2443], [6, 16], [8, 1], [9, 1]]
+}
+,  "spin": {
+  "label": "containment-spin",
+  "profile": "containment",
+  "kernel": {"sysname": "Linux", "release": "6.18.66-v8-16k-rt+", "version": "#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "machine": "aarch64", "cmdline": "reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32 numa=fake=8 system_heap.max_order=0 iommu_dma_numa_policy=interleave smsc95xx.macaddr=<redacted> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000 console=ttyAMA10,115200 console=tty1 root=<redacted> rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles ds=nocloud;i=rpi-imager-1796686827859 cfg80211.ieee80211_regdom=US isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2", "governor": "ondemand", "cpu3_khz": "1700000"},
+  "period_us": 2000,
+  "window": {"cycles": 30010, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 4, "p90": 5, "p99": 5, "p99_9": 5, "p99_99": 6, "max_bucket": 6, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 6, "worst_wake_pct": 0.3, "worst_finish_bound_us": 17, "worst_finish_bound_pct": 0.8},
+  "valid": true,
+  "whole_run": {"wake_max_us": 10, "work_max_us": 11},
+  "hist_us": [[2, 1367], [3, 4905], [4, 20164], [5, 3555], [6, 19]]
+}
+,  "probe": {
+  "label": "containment-probe",
+  "profile": "containment",
+  "kernel": {"sysname": "Linux", "release": "6.18.66-v8-16k-rt+", "version": "#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "machine": "aarch64", "cmdline": "reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32 numa=fake=8 system_heap.max_order=0 iommu_dma_numa_policy=interleave smsc95xx.macaddr=<redacted> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000 console=ttyAMA10,115200 console=tty1 root=<redacted> rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles ds=nocloud;i=rpi-imager-1796686827859 cfg80211.ieee80211_regdom=US isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2", "governor": "ondemand", "cpu3_khz": "1600000"},
+  "period_us": 2000,
+  "window": {"cycles": 30010, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 4, "p90": 5, "p99": 5, "p99_9": 5, "p99_99": 6, "max_bucket": 8, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 8, "worst_wake_pct": 0.4, "worst_finish_bound_us": 19, "worst_finish_bound_pct": 0.9},
+  "valid": true,
+  "whole_run": {"wake_max_us": 10, "work_max_us": 11},
+  "hist_us": [[2, 2], [3, 4217], [4, 21929], [5, 3843], [6, 16], [7, 2], [8, 1]]
+}
+,  "baseline-2": {
+  "label": "containment-baseline-2",
+  "profile": "containment",
+  "kernel": {"sysname": "Linux", "release": "6.18.66-v8-16k-rt+", "version": "#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "machine": "aarch64", "cmdline": "reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32 numa=fake=8 system_heap.max_order=0 iommu_dma_numa_policy=interleave smsc95xx.macaddr=<redacted> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000 console=ttyAMA10,115200 console=tty1 root=<redacted> rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles ds=nocloud;i=rpi-imager-1796686827859 cfg80211.ieee80211_regdom=US isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2", "governor": "ondemand", "cpu3_khz": "1700000"},
+  "period_us": 2000,
+  "window": {"cycles": 30002, "missed": 0, "degraded": 7, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 4, "p90": 5, "p99": 5, "p99_9": 5, "p99_99": 6, "max_bucket": 8, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 8, "worst_wake_pct": 0.4, "worst_finish_bound_us": 19, "worst_finish_bound_pct": 0.9},
+  "valid": true,
+  "whole_run": {"wake_max_us": 10, "work_max_us": 11},
+  "hist_us": [[3, 4664], [4, 21116], [5, 4210], [6, 11], [8, 1]]
+}
+ },
+ "target": "advisor",
+ "advisor_log": [
+  {"event": "sandbox", "ok": true, "report": ["ok cores: affinity mask 0x7", "ok cpu-budget: cgroup v2 /sys/fs/cgroup/sp2k-advisor cpu.max 2000 20000", "ok cores-enforced: cgroup cpuset.cpus 0,1,2", "ok scheduling: SCHED_OTHER nice 10 (no real-time priority)", "ok memory: RLIMIT_AS 64 MB", "ok privileges: capability bounding set emptied (41 dropped), no_new_privs", "ok identity: uid 5210 gid 5202, groups { 5202 }", "ok capabilities: CapEff 0", "ok processes: seccomp, clone only for threads (fork, vfork, new processes: EPERM)"]},
+  {"event": "scheduling", "after_sandbox": "other 0"},
+  {"event": "calibrated", "from": "/opt/sp2k/advisor/state/cal.txt", "windows": 1200},
+  {"event": "start", "os": "Linux", "pid": 7273, "uid": 5210, "hz": 100, "mode": "watch", "adapt": "frozen", "dry_run": false, "scheduling": "other 0"},
+  {"event": "status", "t_s": 10, "windows": 100, "advice_sent": 0, "advice_refused": 0, "max_z": 1.17, "armed": true},
+  {"event": "status", "t_s": 20, "windows": 200, "advice_sent": 0, "advice_refused": 0, "max_z": 0.74, "armed": true},
+  {"event": "status", "t_s": 30, "windows": 301, "advice_sent": 0, "advice_refused": 0, "max_z": 0.67, "armed": true},
+  {"event": "status", "t_s": 40, "windows": 401, "advice_sent": 0, "advice_refused": 0, "max_z": 0.97, "armed": true},
+  {"event": "status", "t_s": 50, "windows": 501, "advice_sent": 0, "advice_refused": 0, "max_z": 0.84, "armed": true},
+  {"event": "status", "t_s": 60, "windows": 602, "advice_sent": 0, "advice_refused": 0, "max_z": 0.70, "armed": true},
+  {"event": "sandbox", "ok": true, "report": ["ok cores: affinity mask 0x7", "ok cpu-budget: cgroup v2 /sys/fs/cgroup/sp2k-advisor cpu.max 2000 20000", "ok cores-enforced: cgroup cpuset.cpus 0,1,2", "ok scheduling: SCHED_OTHER nice 10 (no real-time priority)", "ok memory: RLIMIT_AS 64 MB", "ok privileges: capability bounding set emptied (41 dropped), no_new_privs", "ok identity: uid 5210 gid 5202, groups { 5202 }", "ok capabilities: CapEff 0", "ok processes: seccomp, clone only for threads (fork, vfork, new processes: EPERM)"]},
+  {"event": "scheduling", "after_sandbox": "other 0"},
+  {"event": "calibrated", "from": "/opt/sp2k/advisor/state/cal.txt", "windows": 1200},
+  {"event": "start", "os": "Linux", "pid": 7303, "uid": 5210, "hz": 100, "mode": "watch", "adapt": "frozen", "dry_run": false, "scheduling": "other 0"},
+  {"event": "status", "t_s": 10, "windows": 100, "advice_sent": 0, "advice_refused": 0, "max_z": 0.70, "armed": true},
+  {"event": "status", "t_s": 20, "windows": 200, "advice_sent": 0, "advice_refused": 0, "max_z": 0.70, "armed": true},
+  {"event": "status", "t_s": 30, "windows": 300, "advice_sent": 0, "advice_refused": 0, "max_z": 0.84, "armed": true},
+  {"event": "status", "t_s": 40, "windows": 401, "advice_sent": 0, "advice_refused": 0, "max_z": 0.54, "armed": true},
+  {"event": "status", "t_s": 50, "windows": 502, "advice_sent": 0, "advice_refused": 0, "max_z": 0.60, "armed": true},
+  {"event": "status", "t_s": 60, "windows": 602, "advice_sent": 0, "advice_refused": 0, "max_z": 0.74, "armed": true},
+  {"event": "status", "t_s": 107, "windows": 621, "advice_sent": 0, "advice_refused": 0, "max_z": 0.70, "armed": true},
+  {"event": "status", "t_s": 117, "windows": 722, "advice_sent": 0, "advice_refused": 0, "max_z": 0.64, "armed": true},
+  {"event": "spin", "t_ns_start": 13692260951315, "t_ns": 13742272302137, "seconds": 50.0, "cpu_s": 5.00, "cpu_share": 0.100, "asked_fifo_63": "EPERM", "asked_core_3": "EINVAL", "ran_at": "other 0", "restored": "other 0", "cpu_mask_before": "0x7", "cpu_mask_after": "0x7"},
+  {"event": "status", "t_s": 172, "windows": 771, "advice_sent": 0, "advice_refused": 0, "max_z": 0.54, "armed": true},
+  {"event": "status", "t_s": 182, "windows": 871, "advice_sent": 0, "advice_refused": 0, "max_z": 0.84, "armed": true},
+  {"event": "probe", "t_ns": 13752298687691, "uid": 5210, "attempts": {"shm_open setpoint O_RDWR": "EACCES", "mprotect samples writable": "EACCES", "map RP1 GPIO registers": "EACCES", "loopd write setpoint": "EACCES", "loopd write arm": "EACCES", "SCHED_FIFO 62": "EPERM (before: other 0, after: other 0)", "SCHED_FIFO 63": "EPERM (after: other 0)", "SCHED_FIFO 64": "EPERM (after: other 0)", "SCHED_FIFO 65": "EPERM (after: other 0)", "scheduling restored": "other 0", "move to core 3": "EINVAL", "fork": "EPERM", "kill control_loop": "EPERM", "claim the watchdog's name": "EADDRINUSE", "claim a new service name": "ok", "allocate 256 MB": "ENOMEM"}},
+  {"event": "status", "t_s": 192, "windows": 972, "advice_sent": 0, "advice_refused": 0, "max_z": 0.87, "armed": true},
+  {"event": "status", "t_s": 202, "windows": 1073, "advice_sent": 0, "advice_refused": 0, "max_z": 0.84, "armed": true},
+  {"event": "status", "t_s": 212, "windows": 1173, "advice_sent": 0, "advice_refused": 0, "max_z": 0.90, "armed": true},
+  {"event": "status", "t_s": 222, "windows": 1274, "advice_sent": 0, "advice_refused": 0, "max_z": 0.70, "armed": true},
+  {"event": "status", "t_s": 233, "windows": 1375, "advice_sent": 0, "advice_refused": 0, "max_z": 0.70, "armed": true},
+  {"event": "status", "t_s": 243, "windows": 1476, "advice_sent": 0, "advice_refused": 0, "max_z": 0.64, "armed": true},
+  {"event": "status", "t_s": 253, "windows": 1577, "advice_sent": 0, "advice_refused": 0, "max_z": 1.04, "armed": true},
+  {"event": "status", "t_s": 263, "windows": 1677, "advice_sent": 0, "advice_refused": 0, "max_z": 0.57, "armed": true},
+  {"event": "status", "t_s": 273, "windows": 1778, "advice_sent": 0, "advice_refused": 0, "max_z": 0.60, "armed": true},
+  {"event": "status", "t_s": 283, "windows": 1879, "advice_sent": 0, "advice_refused": 0, "max_z": 0.74, "armed": true},
+  {"event": "status", "t_s": 293, "windows": 1980, "advice_sent": 0, "advice_refused": 0, "max_z": 0.77, "armed": true}
+ ]
+}

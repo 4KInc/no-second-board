@@ -88,7 +88,7 @@ Groups: `sp2k-op` (gid 5201) and `sp2k-advise` (gid 5202), created by [`advise-g
 | Real-time priority | non-root ceiling 63 (procnto default; `-P` in a custom boot image would lower it); the stack runs at 65-81, out of reach | unprivileged processes get no real-time priority (`RLIMIT_RTPRIO` 0, no capabilities) |
 | Cores | runmask on core 0, but the advisor can move itself (measured: onto the loop's core 3; the loop at 80 preempts it) | cgroup `cpuset.cpus` 0-2, which it cannot widen |
 | Physical memory, registers | `PROCMGR_AID_MEM_PHYS` (and `IO`, `INTERRUPT`, ...) denied and locked: RP1 mapping `EPERM` | no capabilities; `/dev/mem` root-only, `/dev/gpiomem0` group `gpio` |
-| New processes | `PROCMGR_AID_FORK` / `SPAWN` denied: `fork` `EPERM` | `RLIMIT_NPROC` 0 |
+| New processes | `PROCMGR_AID_FORK` / `SPAWN` denied: `fork` `EPERM` | seccomp filter: `clone` only with `CLONE_THREAD`, `fork`/`vfork` `EPERM`, threads allowed (`RLIMIT_NPROC` 0 would also block threads: on Linux they count against it) |
 | Service names | `PROCMGR_AID_PATHSPACE` denied: `name_attach` refused (`EINVAL`), so it cannot register a name or impersonate a service | abstract Unix socket names have no access control: it can bind any free `sp2k/...` name (only a name already held is refused) |
 
 The same on both, by file permissions and uid: the shared memory is root-owned 0644 (opening it for writing `EACCES`; making its own read-only mapping writable `EACCES`), loopd's raw setpoint and arm nodes refuse it (`EACCES`), it cannot signal the stack (`kill` `EPERM`), and `RLIMIT_AS` 64 MB stops a large allocation (`ENOMEM`).
