@@ -316,11 +316,12 @@ int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
     if (!e)
         e = write_file(CG("cpu.max"), buf);
     if (!e) {
-        snprintf(buf, sizeof(buf), "%d\n", (int)getpid());
-        e = write_file(CG("cgroup.procs"), buf);
+        char pid[24];
+        snprintf(pid, sizeof(pid), "%d\n", (int)getpid());
+        e = write_file(CG("cgroup.procs"), pid);
     }
     if (!e)
-        rep(&p, &left, "ok cpu-budget: cgroup v2 %s cpu.max %s", SANDBOX_CGROUP, buf);
+        rep(&p, &left, "ok cpu-budget: cgroup v2 %s cpu.max %s", SANDBOX_CGROUP, buf); /* buf: the cpu.max line */
     else
         FAILED("cpu-budget", e);
     /* cores, enforced: the cgroup's cpuset, which the process cannot widen */
