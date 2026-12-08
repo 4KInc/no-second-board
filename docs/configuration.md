@@ -141,6 +141,7 @@ Pi 5, fixed 1500 MHz, fake servo (no joint wired yet) with the real RP1 GPIO out
 | `linux-rt-tuned-llm-20261207-212601.json`, `-213109.json`, `-213617.json` (+ `.llm.log`) | Linux timing with the language model on cores 0-2 | 80 / 81 / 70 / 65 | 300 s | the same |
 | `advisor-demo-linux-20261207-214155.log` | advisor end to end on fake faults | 80 / 81 / 70 / 65 | | not applicable |
 | `containment-linux-20261207-220114.json`, `containment-linux-explainer-20261207-220723.json` | advisor and explainer containment on Linux | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
+| `linux-rt-tuned-soak-20261207-233148.json` | Linux 8-hour soak, memory load only, core 3 isolated | 80 / 81 / 70 / 65 | 28,800 s | clock, temperature, throttle, core-3 interrupts and preflight: yes |
 | `linux-i2c-driver-20261207-221520.txt` | where Linux's driver for I2C bus 1 runs (kernel module, kernel-thread interrupt handler) | not relevant | | not applicable |
 
 The final timing runs (300 s, both kernels) use the current harness and priorities and record everything listed at the top of this page.

@@ -230,6 +230,17 @@ claim("README.md", "tuned Linux lower in every profile", LX_ALL + TIMING,
 ul = worst([LX_RT["load"]])[0]
 claim("README.md", "untuned Linux under full load", [LX_RT["load"]] + LOAD,
       f"Even untuned it is lower under the full load ({ul} us)" if ul < ql[0] else "(not lower)")
+LSOAK = "linux-rt-tuned-soak-20261207-233148.json"
+ls_, lt = load(LSOAK), load(LSOAK)["thermal"]
+claim("README.md", "Linux 8-hour soak", LSOAK,
+      f"0 missed in {ls_['window']['cycles']:,} cycles; p99 {ls_['wake_us']['p99']} us, p99.99 {ls_['wake_us']['p99_99']} us, "
+      f"worst {ls_['wake_us']['max_bucket']} us ({100 * ls_['wake_us']['max_bucket'] / ls_['period_us']:.1f}% of the period), "
+      f"{lt['arm_mhz_start']} MHz at the start and end, {lt['temp_c_start']:.1f}-{lt['temp_c_end']:.1f} °C, no throttling"
+      if ls_["window"]["missed"] == 0 and lt["arm_mhz_start"] == lt["arm_mhz_end"] == 1500 and lt["throttled_new"] == "0x0"
+      else "(soak changed)")
+claim("README.md", "Linux soak worst above every tuned 300 s window, QNX soak worst", [LSOAK, SOAK] + list(LX_TU.values()) + LX_LLM,
+      f"As on QNX, the worst case is higher than in any 300 s window (QNX's soak: worst {sk['wake_us']['max_bucket']} us)"
+      if ls_["wake_us"]["max_bucket"] > max(worst(list(LX_TU.values()) + LX_LLM)) else "(not higher)")
 ti = load(LX_TU["idle"])
 claim("README.md", "tuned core-3 interrupts", LX_TU["idle"],
       f"{ti['cpu3_irqs']:,} in the {ti['window']['cycles']:,}-cycle idle window")
