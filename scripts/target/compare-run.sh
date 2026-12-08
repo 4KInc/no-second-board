@@ -116,7 +116,11 @@ cleanup() {
   rev=""; for e in $saved; do rev="$e $rev"; done
   for e in $rev; do echo "${e#*:}" > "${e%%:*}" 2>/dev/null; done
 }
-trap cleanup EXIT INT TERM
+# An interrupted run must stop here: without the exit the script would go on
+# and write a results file for a cut-short window, its end sample taken after
+# cleanup had already restored the clock.
+trap cleanup EXIT
+trap 'echo "== interrupted: no results file"; exit 1' INT TERM
 sleep 1; "$d"/loopctl arm >/dev/null
 sleep 5
 sh "$d"/preflight.sh $LOOP "$label" $SIM > /tmp/cmp-preflight.txt; pf=$?
