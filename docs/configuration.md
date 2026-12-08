@@ -21,7 +21,7 @@ One Raspberry Pi 5, 8 GB (4 x Cortex-A76), powered by the CanaKit supply. The sa
 
 | Item | Setting |
 |---|---|
-| Distribution | Raspberry Pi OS (64-bit) on a separate card (not yet installed: no Linux results exist yet) |
+| Distribution | Raspberry Pi OS (64-bit, Debian 13 trixie) on a separate card; its stock kernel `6.18.65+rpt-rpi-2712` stays installed beside the RT one |
 | RT kernel | Raspberry Pi's kernel tree, branch `rpi-6.18.y`, commit `c9052a63bb0e133439573d6eb78cfa98c36f19bf`, release `6.18.66-v8-16k-rt+`, built by [`scripts/linux/build-rt-kernel.sh`](../scripts/linux/build-rt-kernel.sh) |
 | Kernel config | `bcm2712_defconfig` (Raspberry Pi's own Pi 5 config) with these changes and no others: |
 | | `CONFIG_PREEMPT_RT=y` (with `CONFIG_EXPERT=y`, its prerequisite) |
@@ -34,7 +34,7 @@ One Raspberry Pi 5, 8 GB (4 x Cortex-A76), powered by the CanaKit supply. The sa
 | CPU clock | every Linux run is pinned to a fixed 1500 MHz, the clock QNX runs at: `performance` governor, `scaling_min_freq` = `scaling_max_freq` = 1500000 kHz. `compare-run.sh` refuses to run if the clock reads otherwise, records it with `vcgencmd` before and after the window, and restores the previous settings afterwards |
 | `linux-rt` | the RT kernel with the boot line as installed |
 | `linux-rt-tuned` | the same kernel, booted with `isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2` ([`rt-tune.sh on`](../scripts/linux/rt-tune.sh)). The preflight also moves any interrupt still allowed on core 3 to cores 0-2 and checks each move; interrupts whose affinity cannot be changed are listed in the results file. The interrupts core 3 handles during each window are counted |
-| `linux-std` | the stock (non-RT) Raspberry Pi OS kernel, for reference |
+| `linux-std` | the stock (non-RT) Raspberry Pi OS kernel, for reference (supported by the harness, not run) |
 
 ## The stack (identical on both kernels)
 
@@ -82,7 +82,7 @@ Groups: `sp2k-op` (gid 5201) and `sp2k-advise` (gid 5202), created by [`advise-g
 
 `ai_advisor -Z` calls `os_sandbox_self()` ([`include/os.h`](../include/os.h)) as root before it does anything else; each kernel uses its own mechanisms. Only the protections that differ between the kernels, and how each is enforced, are listed; "measured" means from [`containment-test.sh`](../scripts/target/containment-test.sh)'s probe, run inside the sandbox.
 
-| Protection | QNX 8.0 (measured: `results/containment-qnx-20261206-200901.json`) | Linux (implemented, not yet run) |
+| Protection | QNX 8.0 (measured: `results/containment-qnx-20261206-200901.json`) | Linux (measured: `results/containment-linux-20261207-220114.json`) |
 |---|---|---|
 | CPU budget | `SCHED_SPORADIC`: priority 20 for 2 ms per 20 ms, then 5. **Not a boundary against a hostile advisor**: it may change its own policy (measured: it switched itself to `SCHED_FIFO` 63). What holds is the priority ceiling below | cgroup v2 `cpu.max` 2 ms per 20 ms on its own cgroup, which it cannot leave without privileges; `SCHED_OTHER` nice 10 |
 | Real-time priority | non-root ceiling 63 (procnto default; `-P` in a custom boot image would lower it); the stack runs at 65-81, out of reach | unprivileged processes get no real-time priority (`RLIMIT_RTPRIO` 0, no capabilities) |
@@ -113,7 +113,7 @@ The explainer (`llm_explainer -Z`, [llm.md](llm.md)): uid 5220, group `sp2k-expl
 
 ## Which configuration each result used
 
-All on QNX 8.0.0 (`2026/06/05-16:21:14EDT`), Pi 5, fixed 1500 MHz, fake servo (no joint wired yet) with the real RP1 GPIO output pins. No Linux result exists yet.
+Pi 5, fixed 1500 MHz, fake servo (no joint wired yet) with the real RP1 GPIO output pins. QNX results on QNX 8.0.0 (`2026/06/05-16:21:14EDT`); Linux results on `6.18.66-v8-16k-rt+` (`#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026`), each file records its kernel and boot line.
 
 | Result | What | Stack priorities (loop / watchdog / jointd / loopd) | Window | Recorded clock, temperature, preflight |
 |---|---|---|---|---|
@@ -136,6 +136,12 @@ All on QNX 8.0.0 (`2026/06/05-16:21:14EDT`), Pi 5, fixed 1500 MHz, fake servo (n
 | `explainer-eval-qnx-20261206-212248.jsonl` | the explainer's answers on replayed facts | not relevant | | not applicable |
 | `containment-qnx-explainer-20261206-214038.json` | explainer containment, six windows | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
 | `containment-qnx-20261206-214717.json` | advisor containment, re-run with the shared probe code | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
+| `linux-rt-{idle-20261207-175515,disk-20261207-181047,mem-20261207-180539,load-20261207-180031}.json` | Linux timing, RT kernel as installed | 80 / 81 / 70 / 65 | 300 s | clock, temperature, throttle, core-3 interrupts and preflight: yes |
+| `linux-rt-tuned-{idle-20261207-183823,disk-20261207-183159,mem-20261207-182651,load-20261207-182143}.json` | Linux timing, core 3 isolated (`rt-tune.sh on`) | 80 / 81 / 70 / 65 | 300 s | the same |
+| `linux-rt-tuned-llm-20261207-212601.json`, `-213109.json`, `-213617.json` (+ `.llm.log`) | Linux timing with the language model on cores 0-2 | 80 / 81 / 70 / 65 | 300 s | the same |
+| `advisor-demo-linux-20261207-214155.log` | advisor end to end on fake faults | 80 / 81 / 70 / 65 | | not applicable |
+| `containment-linux-20261207-220114.json`, `containment-linux-explainer-20261207-220723.json` | advisor and explainer containment on Linux | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
+| `linux-i2c-driver-20261207-221520.txt` | where Linux's driver for I2C bus 1 runs (kernel module, kernel-thread interrupt handler) | not relevant | | not applicable |
 
 The final timing runs (300 s, both kernels) use the current harness and priorities and record everything listed at the top of this page.
 

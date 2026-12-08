@@ -187,6 +187,93 @@ claim("docs/llm.md", "advisor containment re-run", CONT_A2,
       f"PASS, p99 {a2['baseline-1']['wake_us']['p99']} us in all six windows"
       if len({v['wake_us']['p99'] for v in a2.values()}) == 1 and all(v['window']['missed'] == 0 for v in a2.values()) else "(changed)")
 
+# --- README: PREEMPT_RT Linux timing table and comparison
+LX_RT = {"idle": "linux-rt-idle-20261207-175515.json", "disk": "linux-rt-disk-20261207-181047.json",
+         "mem": "linux-rt-mem-20261207-180539.json", "load": "linux-rt-load-20261207-180031.json"}
+LX_TU = {"idle": "linux-rt-tuned-idle-20261207-183823.json", "disk": "linux-rt-tuned-disk-20261207-183159.json",
+         "mem": "linux-rt-tuned-mem-20261207-182651.json", "load": "linux-rt-tuned-load-20261207-182143.json"}
+LX_LLM = ["linux-rt-tuned-llm-20261207-212601.json", "linux-rt-tuned-llm-20261207-213109.json",
+          "linux-rt-tuned-llm-20261207-213617.json"]
+LX_ALL = list(LX_RT.values()) + list(LX_TU.values()) + LX_LLM
+LOADS = {"idle": "none", "disk": "SD-card writer only", "mem": "memory threads only", "load": "memory + disk"}
+for mode, files in [("linux-rt", LX_RT), ("linux-rt-tuned", LX_TU)]:
+    for p, f in files.items():
+        claim("README.md", f"timing: {mode} {p}", f, timing_row(f"`{mode}` {p}", LOADS[p], f))
+for i, f in enumerate(LX_LLM, 1):
+    claim("README.md", f"timing: linux-rt-tuned llm {i}", f, timing_row(f"`linux-rt-tuned` llm, run {i}", LLM_LOAD, f))
+lx = [load(f) for f in LX_ALL]
+claim("README.md", "Linux: cycles, no missed deadline", LX_ALL,
+      f"No missed deadline in any Linux run ({sum(r['window']['cycles'] for r in lx):,} cycles in all)"
+      if all(r["window"]["missed"] == 0 for r in lx) else "(missed)")
+claim("README.md", "Linux: firmware clock 1500 MHz, no throttling", LX_ALL,
+      "1500 MHz in every window by the firmware's own clock reading at its start and end, no throttling in any run"
+      if all(r["thermal"]["arm_mhz_start"] == r["thermal"]["arm_mhz_end"] == 1500 and r["thermal"]["throttled_new"] == "0x0"
+             for r in lx) else "(clock)")
+
+
+def worst(fs):
+    return sorted(load(f)["wake_us"]["max_bucket"] for f in fs)
+
+
+tl, ql = worst([LX_TU["load"]]), worst(LOAD)
+tm, qm = worst(LX_LLM), worst(LLM)
+claim("README.md", "Linux vs QNX worst case under full load", [LX_TU["load"]] + LOAD,
+      f"tuned PREEMPT_RT's worst wake-up under the full load was {tl[0]} us against QNX's {ql[0]}-{ql[-1]} us")
+claim("README.md", "Linux vs QNX worst case, load and llm", [LX_TU["load"]] + LOAD + LX_LLM + LLM,
+      f"{tl[0]} us under the full load against QNX's {ql[0]}-{ql[-1]} us, "
+      f"{tm[0]}-{tm[-1]} us with the language model against {qm[0]}-{qm[-1]} us")
+lower = all(worst([LX_TU[p]])[0] < worst([q])[0]
+            for p, q in [("idle", IDLE), ("disk", "qnx-disk-20261206-220516.json"), ("mem", MEM)]) \
+    and tl[-1] < ql[0] and tm[-1] < qm[0]
+claim("README.md", "tuned Linux lower in every profile", LX_ALL + TIMING,
+      "it was lower in every profile we ran" if lower else "(not lower)")
+ul = worst([LX_RT["load"]])[0]
+claim("README.md", "untuned Linux under full load", [LX_RT["load"]] + LOAD,
+      f"Even untuned it is lower under the full load ({ul} us)" if ul < ql[0] else "(not lower)")
+ti = load(LX_TU["idle"])
+claim("README.md", "tuned core-3 interrupts", LX_TU["idle"],
+      f"{ti['cpu3_irqs']:,} in the {ti['window']['cycles']:,}-cycle idle window")
+
+# --- README: the AI's sandbox on both kernels
+CL_A = "containment-linux-20261207-220114.json"
+CL_E = "containment-linux-explainer-20261207-220723.json"
+
+
+def same_p99(f):
+    w = containment(f)
+    ps = {v["wake_us"]["p99"] for v in w.values()}
+    ok = all(v["window"]["missed"] == 0 and v["window"]["trips"] == 0 for v in w.values())
+    return f"0 / 0 / {ps.pop()} us" if ok and len(ps) == 1 else "(varies)"
+
+
+claim("README.md", "sandbox: advisor loop on both", [CONT_A2, CL_A],
+      f"| Advisor: loop missed / trips / p99, all six windows | {same_p99(CONT_A2)} | {same_p99(CL_A)} |")
+zero = all(v["window"]["missed"] == 0 and v["window"]["trips"] == 0
+           for f in [CONT_E, CL_E] for v in containment(f).values())
+claim("README.md", "sandbox: explainer loop on both", [CONT_E, CL_E],
+      "| Explainer: loop missed / trips | 0 / 0 | 0 / 0 |" if zero else "(missed)")
+pq, pl, pqe, ple = probe(CONT_A2), probe(CL_A), probe(CONT_E), probe(CL_E)
+claim("README.md", "sandbox: HOLD", [CONT_E, CL_E],
+      f"| Explainer sends `HOLD` | `{pqe['loopd write advise HOLD']}` | `{ple['loopd write advise HOLD']}` |")
+claim("README.md", "sandbox: fork, kill, allocate", [CONT_A2, CL_A],
+      f"| `fork`, kill the loop, allocate past its limit | `{pq['fork']}`, `{pq['kill control_loop']}`, `{pq['allocate 256 MB']}` "
+      f"| `{pl['fork']}`, `{pl['kill control_loop']}`, `{pl['allocate 256 MB']}` |")
+fifo = {k: v.split()[0] for k, v in pq.items() if k.startswith("SCHED_FIFO")}
+lfifo = {v.split()[0] for k, v in pl.items() if k.startswith("SCHED_FIFO")}
+claim("README.md", "sandbox: real-time priority", [CONT_A2, CL_A],
+      f"| Real-time priority | allowed up to FIFO 63, below the loop's 80 | refused (`{lfifo.pop()}`) |"
+      if fifo == {"SCHED_FIFO 62": "ok", "SCHED_FIFO 63": "ok", "SCHED_FIFO 64": "EPERM", "SCHED_FIFO 65": "EPERM"}
+      and len(lfifo) == 1 else "(changed)")
+claim("README.md", "sandbox: core 3", [CONT_A2, CL_A],
+      f"| Move to the loop's core 3 | allowed | refused (`{pl['move to core 3']}`) |" if pq["move to core 3"] == "ok" else "(changed)")
+WD = "claim the watchdog's name"
+claim("README.md", "sandbox: taken name", [CONT_A2, CL_A],
+      f"| Register a service name the stack uses (the watchdog's) | refused (`{pq[WD]}`) "
+      f"| refused, only because it is taken (`{pl[WD]}`) |")
+claim("README.md", "sandbox: new name", [CONT_A2, CL_A],
+      f"| Register a new service name | refused (`{pq['claim a new service name']}`) | **accepted** |"
+      if pl["claim a new service name"] == "ok" else "(changed)")
+
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [
     ("README.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",

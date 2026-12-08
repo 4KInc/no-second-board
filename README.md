@@ -31,9 +31,9 @@ The assessor is asking for freedom from interference in the ISO 26262 sense: evi
 
 ## Timing is close; containment is not
 
-We also run the same loop, on the same board, from the same source, on PREEMPT_RT Linux, tuned the way a careful integrator would (core 3 isolated, interrupts moved off it, clock pinned). Our QNX data already shows that under memory load the loop's worst wake-up is set by the Pi 5's shared memory system, not by the scheduler, so we expect a well-tuned PREEMPT_RT kernel to come close to QNX on worst-case timing: [Linux p99 / max under load, pending]. If it does, that is our result, not a problem with it.
+We also run the same loop, on the same board, from the same source, on PREEMPT_RT Linux, tuned the way a careful integrator would (core 3 isolated, interrupts moved off it, clock pinned). Our QNX data already shows that under memory load the loop's worst wake-up is set by the Pi 5's shared memory system, not by the scheduler, so we expected a well-tuned PREEMPT_RT kernel to come close to QNX on worst-case timing. It did better than close: tuned PREEMPT_RT's worst wake-up under the full load was 76 us against QNX's 196-205 us, and it was lower in every profile we ran ([results below](#results-so-far-preempt_rt-linux)). Timing is not where QNX wins on this board, and we say so.
 
-Where the two differ is what happens when something next to the loop fails. On QNX the I2C bus driver, the GPIO manager, the joint driver and the AI are separate processes with their own memory: we kill and freeze them while the loop runs and count its deadlines. On Linux the I2C driver runs inside the kernel, so a fault there is a kernel fault and there is no process to kill. The parts of the campaign that do apply to Linux (the AI, the joint driver, the loop itself) are not built for Linux yet; until they are, the fault results are QNX only.
+Where the two differ is what happens when something next to the loop fails. On QNX the I2C bus driver, the GPIO manager, the joint driver and the AI are separate processes with their own memory: we kill and freeze them while the loop runs and count its deadlines. On Linux the I2C driver for the same bus is a kernel module (`i2c_designware_platform`) and its interrupt handler a kernel thread ([`results/linux-i2c-driver-20261207-221520.txt`](results/linux-i2c-driver-20261207-221520.txt)), so a fault there is a kernel fault and there is no process to kill; we do not stage one. The AI's containment does apply to both, and both pass it ([below](#the-ais-sandbox-on-both-kernels)). The joint-driver and loop-kill faults need a process supervisor on Linux, which we have not built, so the fault campaign is QNX only.
 
 ## Same Pi, Two Kernels: QNX vs PREEMPT_RT
 
@@ -79,9 +79,53 @@ Temperature, clock and throttling are read with `vcgencmd`, the firmware's own t
 - The SD-card writer barely moves the loop; the memory threads cause almost all of the slowdown, and keeping them off the loop's core doesn't remove it.
 - The real model is a gentler load than the synthetic memory threads (worst 161-173 us against 196-209 us).
 - 8-hour soak under the memory load (`results/qnx-soak-20261206-223550.json`): 0 missed in 14,400,094 cycles; p99 101 us, p99.99 162 us, worst 248 us (12.4% of the period), at 1500 MHz throughout, 45.0-54.3 °C, no throttling. The worst case is higher than in any 300 s window: rarer delays only show up over hours.
-- The Linux results are in progress. Earlier 60 s runs at the old priorities (loop at 60) are kept in `results/` and listed in [`docs/configuration.md`](docs/configuration.md); the table uses only the final configuration.
+- Earlier 60 s runs at the old priorities (loop at 60) are kept in `results/` and listed in [`docs/configuration.md`](docs/configuration.md); the table uses only the final configuration.
 
 Every row comes from a file in [`results/`](results/); `python3 tools/compare.py` rebuilds the table.
+
+### Results so far: PREEMPT_RT Linux
+
+Same windows, same stack, same priorities, same fake servo and real RP1 GPIO, same harness; 1500 MHz in every window by the firmware's own clock reading at its start and end, no throttling in any run. `linux-rt` is the RT kernel as installed; `linux-rt-tuned` adds core-3 isolation ([rt-tune.sh](scripts/linux/rt-tune.sh)).
+
+| Run | Background load | Missed | p50 | p99 | p99.9 | Max | Worst / period |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `linux-rt` idle | none | 0 | 3 us | 4 us | 6 us | 13 us | 0.7% |
+| `linux-rt` disk | SD-card writer only | 0 | 3 us | 14 us | 32 us | 43 us | 2.1% |
+| `linux-rt` mem | memory threads only | 0 | 51 us | 71 us | 112 us | 146 us | 7.3% |
+| `linux-rt` load | memory + disk | 0 | 51 us | 84 us | 113 us | 175 us | 8.8% |
+| `linux-rt-tuned` idle | none | 0 | 3 us | 5 us | 5 us | 6 us | 0.3% |
+| `linux-rt-tuned` disk | SD-card writer only | 0 | 4 us | 8 us | 14 us | 23 us | 1.1% |
+| `linux-rt-tuned` mem | memory threads only | 0 | 35 us | 46 us | 57 us | 82 us | 4.1% |
+| `linux-rt-tuned` load | memory + disk | 0 | 34 us | 44 us | 56 us | 76 us | 3.8% |
+| `linux-rt-tuned` llm, run 1 | a language model generating on cores 0-2 | 0 | 17 us | 31 us | 43 us | 67 us | 3.4% |
+| `linux-rt-tuned` llm, run 2 | a language model generating on cores 0-2 | 0 | 17 us | 30 us | 40 us | 84 us | 4.2% |
+| `linux-rt-tuned` llm, run 3 | a language model generating on cores 0-2 | 0 | 19 us | 31 us | 42 us | 72 us | 3.6% |
+
+- No missed deadline in any Linux run (1,650,153 cycles in all).
+- Tuned PREEMPT_RT has the lower worst case in every profile: 76 us under the full load against QNX's 196-205 us, 67-84 us with the language model against 161-173 us. Even untuned it is lower under the full load (175 us).
+- The modes are not symmetric, and that favours Linux: `linux-rt-tuned` gives core 3 to the loop at boot, so nothing else is scheduled there and interrupts are moved off it (in a tuned window core 3 takes about one interrupt per cycle: 150,003 in the 150,001-cycle idle window). QNX 8 offers no boot-time isolation without a custom boot image, so on QNX the system's own services still share core 3 with the loop.
+- The memory threads still cost the loop the most, as on QNX, even though on tuned Linux they never run on core 3.
+
+### The AI's sandbox on both kernels
+
+The same containment test (crash, freeze, a runaway at the highest priority it can get, and a probe of forbidden actions, with a 60 s window each and baselines before and after) passes on both, for the stall advisor and for the language-model explainer. Each kernel contains it with its own mechanism: on QNX, procmgr abilities denied and locked plus a sporadic-server budget; on Linux, a cgroup v2 CPU budget and cpuset, an emptied capability bounding set, `no_new_privs`, a seccomp filter and a separate uid.
+
+| | QNX 8.0 | PREEMPT_RT Linux |
+|---|---|---|
+| Advisor: loop missed / trips / p99, all six windows | 0 / 0 / 12 us | 0 / 0 / 5 us |
+| Explainer: loop missed / trips | 0 / 0 | 0 / 0 |
+| Write the loop's shared memory, map the GPIO registers, send `setpoint` or `arm` through loopd | refused (`EACCES`, `EPERM`) | refused (`EACCES`) |
+| Explainer sends `HOLD` | `EACCES` | `EACCES` |
+| `fork`, kill the loop, allocate past its limit | `EPERM`, `EPERM`, `ENOMEM` | `EPERM`, `EPERM`, `ENOMEM` |
+| Real-time priority | allowed up to FIFO 63, below the loop's 80 | refused (`EPERM`) |
+| Move to the loop's core 3 | allowed | refused (`EINVAL`) |
+| Register a service name the stack uses (the watchdog's) | refused (`EINVAL`) | refused, only because it is taken (`EADDRINUSE`) |
+| Register a new service name | refused (`EINVAL`) | **accepted** |
+
+- Linux's sandbox is stricter on scheduling: the AI gets no real-time priority and cannot reach core 3. On QNX the runaway reached FIFO 63 on core 3 and the loop, at 80, still missed nothing.
+- QNX's is stricter on names. On QNX the right to register a name in the path space is an ability the AI does not have. Our Linux services are named abstract Unix sockets, which have no permission check, so the sandboxed AI could register any free name, including a stack service's name while that service is down. A network namespace or filesystem sockets would close that on Linux; our sandbox does not use them.
+
+Files: [`containment-qnx-20261206-214717.json`](results/containment-qnx-20261206-214717.json), [`containment-qnx-explainer-20261206-214038.json`](results/containment-qnx-explainer-20261206-214038.json), [`containment-linux-20261207-220114.json`](results/containment-linux-20261207-220114.json), [`containment-linux-explainer-20261207-220723.json`](results/containment-linux-explainer-20261207-220723.json); `python3 tools/containment.py <file>` prints each one's table, sandbox and every probe result.
 
 ## Fault campaign: QNX 8.0, fake servo
 
