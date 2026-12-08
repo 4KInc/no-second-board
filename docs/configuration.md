@@ -6,6 +6,8 @@ Everything a No Second Board result depends on, for both kernels. Timing runs ma
 
 One Raspberry Pi 5, 8 GB (4 x Cortex-A76), powered by the CanaKit supply. The same board runs both kernels; only the microSD card is swapped.
 
+The board's bootloader (in its own EEPROM, not on the card) differs between the results. The QNX results from Dec 6-7 ran on the bootloader the board came with; its version was not recorded. Raspberry Pi OS updated it to `2026/12/02` on the Linux card's first boot, and every Linux result ran on that version. The QNX image (built 2026-06-05) then no longer booted, so the bootloader was set back to Raspberry Pi's `2026/05/26` release (`pieeprom-2026-05-26.bin`) and the Linux card's automatic updater was masked; QNX results from Dec 8 on run on `2026/05/26`.
+
 ## QNX
 
 | Item | Setting |
