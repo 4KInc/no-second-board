@@ -1,0 +1,18 @@
+{
+  "label": "linux-rt-load",
+  "profile": "load",
+  "kernel": {"sysname": "Linux", "release": "6.18.66-v8-16k-rt+", "version": "#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "machine": "aarch64", "cmdline": "reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32 numa=fake=8 system_heap.max_order=0 iommu_dma_numa_policy=interleave smsc95xx.macaddr=<redacted> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000 console=ttyAMA10,115200 console=tty1 root=<redacted> rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles ds=nocloud;i=rpi-imager-1796686827859 cfg80211.ieee80211_regdom=US", "governor": "performance", "cpu3_khz": "1500000"},
+  "period_us": 2000,
+  "window": {"cycles": 150018, "missed": 0, "degraded": 461, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 51, "p90": 59, "p99": 84, "p99_9": 113, "p99_99": 135, "max_bucket": 175, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 175, "worst_wake_pct": 8.8, "worst_finish_bound_us": 281, "worst_finish_bound_pct": 14.1},
+  "thermal": {"temp_c_start": 38.4, "temp_c_end": 52.1, "arm_mhz_start": 1500, "arm_mhz_end": 1500, "throttled_start": "0x0", "throttled_end": "0x0", "throttled_new": "0x0"},
+  "valid": true,
+  "preflight": [
+    "ok loop-policy: SCHED_FIFO priority 80",
+    "ok loop-affinity: core 3",
+    "ok loop-mlock: VmLck 2432 kB"],
+  "cpu3_irqs": 325101,
+  "whole_run": {"wake_max_us": 175, "work_max_us": 106},
+  "hist_us": [[3, 5], [4, 6], [5, 1], [7, 1], [8, 1], [10, 1], [16, 1], [25, 1], [26, 2], [27, 5], [28, 14], [29, 13], [30, 30], [31, 25], [32, 41], [33, 48], [34, 92], [35, 93], [36, 152], [37, 230], [38, 308], [39, 469], [40, 722], [41, 1222], [42, 1773], [43, 2693], [44, 3894], [45, 5159], [46, 6866], [47, 8524], [48, 10137], [49, 11472], [50, 12030], [51, 12335], [52, 11786], [53, 10579], [54, 9315], [55, 7864], [56, 6277], [57, 4798], [58, 3629], [59, 2704], [60, 2010], [61, 1524], [62, 1233], [63, 998], [64, 759], [65, 636], [66, 615], [67, 501], [68, 465], [69, 419], [70, 388], [71, 371], [72, 376], [73, 320], [74, 318], [75, 291], [76, 267], [77, 318], [78, 260], [79, 243], [80, 229], [81, 235], [82, 195], [83, 178], [84, 143], [85, 142], [86, 122], [87, 116], [88, 67], [89, 79], [90, 78], [91, 48], [92, 59], [93, 44], [94, 42], [95, 32], [96, 39], [97, 35], [98, 33], [99, 29], [100, 17], [101, 22], [102, 30], [103, 28], [104, 32], [105, 30], [106, 26], [107, 24], [108, 25], [109, 15], [110, 14], [111, 15], [112, 11], [113, 18], [114, 16], [115, 15], [116, 11], [117, 15], [118, 13], [119, 8], [120, 6], [121, 8], [122, 2], [123, 4], [124, 4], [125, 5], [126, 5], [127, 1], [128, 1], [129, 1], [130, 1], [131, 1], [132, 1], [134, 1], [135, 4], [137, 1], [138, 1], [139, 4], [140, 1], [142, 1], [143, 2], [144, 1], [146, 1], [175, 1]]
+}

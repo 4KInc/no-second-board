@@ -1,0 +1,18 @@
+{
+  "label": "linux-rt-disk",
+  "profile": "disk",
+  "kernel": {"sysname": "Linux", "release": "6.18.66-v8-16k-rt+", "version": "#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "machine": "aarch64", "cmdline": "reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32 numa=fake=8 system_heap.max_order=0 iommu_dma_numa_policy=interleave smsc95xx.macaddr=<redacted> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000 console=ttyAMA10,115200 console=tty1 root=<redacted> rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles ds=nocloud;i=rpi-imager-1796686827859 cfg80211.ieee80211_regdom=US", "governor": "performance", "cpu3_khz": "1500000"},
+  "period_us": 2000,
+  "window": {"cycles": 150011, "missed": 0, "degraded": 10, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 3, "p90": 4, "p99": 14, "p99_9": 32, "p99_99": 39, "max_bucket": 43, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 43, "worst_wake_pct": 2.1, "worst_finish_bound_us": 61, "worst_finish_bound_pct": 3.0},
+  "thermal": {"temp_c_start": 48.3, "temp_c_end": 40.0, "arm_mhz_start": 1500, "arm_mhz_end": 1500, "throttled_start": "0x0", "throttled_end": "0x0", "throttled_new": "0x0"},
+  "valid": true,
+  "preflight": [
+    "ok loop-policy: SCHED_FIFO priority 80",
+    "ok loop-affinity: core 3",
+    "ok loop-mlock: VmLck 2432 kB"],
+  "cpu3_irqs": 411003,
+  "whole_run": {"wake_max_us": 43, "work_max_us": 18},
+  "hist_us": [[2, 83], [3, 128271], [4, 13562], [5, 3106], [6, 960], [7, 445], [8, 326], [9, 369], [10, 300], [11, 314], [12, 383], [13, 348], [14, 287], [15, 190], [16, 96], [17, 78], [18, 60], [19, 64], [20, 52], [21, 43], [22, 45], [23, 45], [24, 40], [25, 49], [26, 69], [27, 60], [28, 45], [29, 65], [30, 43], [31, 37], [32, 34], [33, 33], [34, 29], [35, 21], [36, 22], [37, 15], [38, 6], [39, 7], [40, 5], [42, 3], [43, 1]]
+}
