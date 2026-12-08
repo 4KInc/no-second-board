@@ -252,9 +252,59 @@ int os_loopd_call(const char *node, const char *write_text, char *out, size_t si
 
 #include <grp.h>
 #include <stdarg.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <stddef.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
+
+/* No new processes, but threads (the language model runs worker threads).
+ * RLIMIT_NPROC cannot do this on Linux: threads count against it too, so a
+ * limit of 0 stopped llama.cpp creating its workers. A seccomp filter lets
+ * clone through only with CLONE_THREAD (a thread of this process; the kernel
+ * requires CLONE_VM with it), refuses fork and vfork with EPERM, and answers
+ * clone3 with ENOSYS so the C library falls back to clone for threads (clone3
+ * passes its flags in memory, which a filter cannot read). */
+static int no_fork_filter(void)
+{
+#if defined(__aarch64__)
+#define SP_AUDIT_ARCH AUDIT_ARCH_AARCH64
+#elif defined(__x86_64__)
+#define SP_AUDIT_ARCH AUDIT_ARCH_X86_64
+#else
+    return ENOSYS;
+#endif
+    struct sock_filter f[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SP_AUDIT_ARCH, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+#ifdef __NR_clone3
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone3, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS),
+#endif
+#ifdef __NR_fork
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_fork, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+#endif
+#ifdef __NR_vfork
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_vfork, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+#endif
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        /* clone's flags: the first argument, low 32 bits (little-endian) */
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+        BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+    };
+    struct sock_fprog prog = { (unsigned short)(sizeof(f) / sizeof(f[0])), f };
+    return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) == 0 ? 0 : errno;
+}
 
 
 static void rep(char **p, size_t *left, const char *fmt, ...)
@@ -349,11 +399,6 @@ int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
         rep(&p, &left, "ok memory: RLIMIT_AS %llu MB\n", (unsigned long long)(sb->mem_bytes >> 20));
     else
         FAILED("memory", errno);
-    struct rlimit np = { 0, 0 };
-    if (setrlimit(RLIMIT_NPROC, &np) == 0)
-        rep(&p, &left, "ok processes: RLIMIT_NPROC 0 (no fork)\n");
-    else
-        FAILED("processes", errno);
 
     int dropped = 0;
     for (int cap = 0; cap < 64; cap++) {
@@ -387,7 +432,12 @@ int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
         }
     if (f)
         fclose(f);
-    rep(&p, &left, "info seccomp: not used\n");
+    /* no new processes, threads allowed (after no_new_privs, so no privilege needed) */
+    e = no_fork_filter();
+    if (!e)
+        rep(&p, &left, "ok processes: seccomp, clone only for threads (fork, vfork, new processes: EPERM)\n");
+    else
+        FAILED("processes", e);
 #undef FAILED
     return first_err;
 }
