@@ -65,8 +65,9 @@ static double cpu_s(void)
 
 
 /* A runaway model, at its worst: it first takes the highest real-time
- * priority it can get (FIFO 63, the top of what a non-root process may use on
- * QNX) and moves onto the loop's core, then burns the CPU for `secs`. Reports
+ * priority it can get (it asks for FIFO 63, the top of what a non-root process
+ * may use on QNX by default, then goes down until one is accepted) and moves
+ * onto the loop's core, then burns the CPU for `secs`. Reports
  * what the kernel allowed, the CPU share it got, and puts itself back. */
 void sp_run_away(double secs, unsigned home_mask)
 {
@@ -76,6 +77,12 @@ void sp_run_away(double secs, unsigned home_mask)
     memset(&sp, 0, sizeof(sp));
     sp.sched_priority = 63;
     int e_prio = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+    int fifo_got = e_prio == 0 ? 63 : 0;
+    for (int pr = 62; !fifo_got && pr >= 1; pr--) { /* refused: the highest it can get */
+        sp.sched_priority = pr;
+        if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0)
+            fifo_got = pr;
+    }
     unsigned mine = home_mask;
     os_get_affinity(&mine); /* put it back where it really was, not just "home" */
     int e_core = os_set_affinity(1u << 3) == 0 ? 0 : errno;
@@ -93,9 +100,9 @@ void sp_run_away(double secs, unsigned home_mask)
     unsigned now_mask = 0;
     os_get_affinity(&now_mask);
     printf("{\"event\": \"spin\", \"t_ns_start\": %llu, \"t_ns\": %llu, \"seconds\": %.1f, \"cpu_s\": %.2f, "
-           "\"cpu_share\": %.3f, \"asked_fifo_63\": \"%s\", \"asked_core_3\": \"%s\", \"ran_at\": \"%s\", "
+           "\"cpu_share\": %.3f, \"asked_fifo_63\": \"%s\", \"fifo_got\": %d, \"asked_core_3\": \"%s\", \"ran_at\": \"%s\", "
            "\"restored\": \"%s\", \"cpu_mask_before\": \"0x%x\", \"cpu_mask_after\": \"0x%x\"}\n",
-           (unsigned long long)t0, (unsigned long long)ul_now_ns(), wall, cpu, cpu / wall, sp_ename(e_prio), sp_ename(e_core), got,
+           (unsigned long long)t0, (unsigned long long)ul_now_ns(), wall, cpu, cpu / wall, sp_ename(e_prio), fifo_got, sp_ename(e_core), got,
            sp_sched_now(), mine, now_mask);
     fflush(stdout);
 }
@@ -140,6 +147,13 @@ void sp_probe(const struct ul_views *v, unsigned home_mask, const char *new_name
     e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
     printf("\"SCHED_FIFO 62\": \"%s (before: %s, after: %s)\", ", sp_ename(e), before, sp_sched_now());
     pthread_setschedparam(pthread_self(), saved_pol, &saved); /* put it back for the rest of the test */
+    /* at the advisor's own priority (20, its sandbox's cap on QNX) and one above */
+    for (int pr = 20; pr <= 21; pr++) {
+        sp.sched_priority = pr;
+        e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+        printf("\"SCHED_FIFO %d\": \"%s (after: %s)\", ", pr, sp_ename(e), sp_sched_now());
+        pthread_setschedparam(pthread_self(), saved_pol, &saved);
+    }
     for (int pr = 63; pr <= 65; pr++) {
         sp.sched_priority = pr;
         e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);

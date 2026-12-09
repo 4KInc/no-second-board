@@ -41,7 +41,8 @@ def main(path):
             break
     for e in r["advisor_log"]:
         if e["event"] == "spin":
-            print(f"Runaway: asked for FIFO 63 -> {e['asked_fifo_63']}, core 3 -> {e['asked_core_3']}; ran at "
+            got = f" (highest it got: FIFO {e['fifo_got']})" if "fifo_got" in e else ""
+            print(f"Runaway: asked for FIFO 63 -> {e['asked_fifo_63']}{got}, core 3 -> {e['asked_core_3']}; ran at "
                   f"{e['ran_at']} for {e['seconds']} s, CPU share {e['cpu_share']:.3f}; restored to {e['restored']}\n")
         if e["event"] == "probe":
             print("Probe (from inside the sandbox):")

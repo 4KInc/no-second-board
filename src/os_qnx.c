@@ -277,19 +277,32 @@ int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
     else
         FAILED("memory", errno);
 
+    /* priority: non-root may use 1..prio only. An allowed subrange of
+     * PROCMGR_AID_PRIORITY replaces the non-root ceiling (63), so the runaway
+     * can no longer reach 63. Set while still root: a non-root process may not
+     * set it (EPERM, measured on QNX 8.0), nor widen it. Root: denied. Both locked. */
+    int pr = procmgr_ability(0, PROCMGR_ADN_NONROOT | PROCMGR_AOP_ALLOW | PROCMGR_AOP_SUBRANGE | PROCMGR_AOP_LOCK |
+                                    PROCMGR_AID_PRIORITY, (uint64_t)1, (uint64_t)sb->prio,
+                             PROCMGR_ADN_ROOT | PROCMGR_AOP_DENY | PROCMGR_AOP_LOCK | PROCMGR_AID_PRIORITY, PROCMGR_AID_EOL);
+    if (pr == EOK)
+        rep(&p, &left, "ok priority: 1-%d only once non-root (PROCMGR_AID_PRIORITY subrange, locked; the loop runs at 80)\n",
+            sb->prio);
+    else
+        FAILED("priority", pr);
+
     gid_t g = (gid_t)sb->gid;
     if (setgroups(1, &g) == 0 && setgid(g) == 0 && setuid((uid_t)sb->uid) == 0)
         rep(&p, &left, "ok identity: uid %u gid %u, groups { %u }\n", sb->uid, sb->gid, sb->gid);
     else
         FAILED("identity", errno);
 
-    /* abilities: denied for root and non-root alike, and locked so they
+    /* abilities (priority: above): denied for root and non-root alike, and locked so they
      * cannot be granted back (by this process or anything it could start) */
     const unsigned op = PROCMGR_ADN_ROOT | PROCMGR_ADN_NONROOT | PROCMGR_AOP_DENY | PROCMGR_AOP_LOCK;
     /* procmgr_ability returns EOK or an errno value */
     int ar = procmgr_ability(0, op | PROCMGR_AID_MEM_PHYS, op | PROCMGR_AID_MEM_ADD, op | PROCMGR_AID_MEM_SPECIAL,
                         op | PROCMGR_AID_MEM_GLOBAL, op | PROCMGR_AID_MEM_PEER, op | PROCMGR_AID_MEM_LOCK,
-                        op | PROCMGR_AID_IO, op | PROCMGR_AID_INTERRUPT, op | PROCMGR_AID_PRIORITY,
+                        op | PROCMGR_AID_IO, op | PROCMGR_AID_INTERRUPT,
                         op | PROCMGR_AID_SCHEDULE, op | PROCMGR_AID_RUNSTATE, op | PROCMGR_AID_CPUMODE,
                         op | PROCMGR_AID_PATHSPACE, op | PROCMGR_AID_PUBLIC_CHANNEL, op | PROCMGR_AID_SPAWN,
                         op | PROCMGR_AID_FORK, op | PROCMGR_AID_SPAWN_SETUID, op | PROCMGR_AID_SPAWN_SETGID,
@@ -302,7 +315,7 @@ int os_sandbox_self(const struct os_sandbox *sb, char *report, size_t size)
                         PROCMGR_AID_EOL);
     if (ar == EOK)
         rep(&p, &left, "ok abilities: denied and locked: mem_phys mem_add mem_special mem_global mem_peer mem_lock io "
-                       "interrupt priority schedule runstate cpumode pathspace public_channel spawn fork spawn_setuid "
+                       "interrupt schedule runstate cpumode pathspace public_channel spawn fork spawn_setuid "
                        "spawn_setgid setuid setgid rlimit rlimit_peer trace signal xprocess_query xprocess_debug "
                        "xprocess_mem_read reboot clockset confset rsrcdbmgr prot_write_and_exec map_fixed chroot "
                        "power\n");
