@@ -140,6 +140,14 @@ const void *ul_shm_attach(const char *name, unsigned size, unsigned wait_ms);
 /* Seqlock writer/reader. Readers try at most `tries` times; false = no consistent copy. */
 void ul_sample_write(struct ul_seq_sample *box, const struct ul_sample *v);
 bool ul_sample_read(const struct ul_seq_sample *box, struct ul_sample *out, unsigned tries);
+/*
+ * The control loop's read: like ul_sample_read, but if the writer is mid-write
+ * it keeps trying for up to `max_ns` (a bounded spin, never a sleep or a wait
+ * on the writer). jointd's write takes a few microseconds; see
+ * results/staleprobe-qnx-20261209-080747.txt. false = still no consistent copy.
+ */
+#define UL_SAMPLE_WAIT_NS 10000ull /* over twice the longest write measured (4.44 us) */
+bool ul_sample_read_within(const struct ul_seq_sample *box, struct ul_sample *out, uint64_t max_ns);
 void ul_command_write(struct ul_seq_command *box, const struct ul_command *v);
 bool ul_command_read(const struct ul_seq_command *box, struct ul_command *out, unsigned tries);
 /* Torn-write test hook: begin a sample write (seq goes odd) and never finish it. */

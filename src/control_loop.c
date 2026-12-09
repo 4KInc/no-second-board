@@ -145,10 +145,12 @@ int main(int argc, char **argv)
 
         struct ul_sample s = { 0 };
         struct ul_step_in in;
-        in.have_sample = ul_sample_read(&smp->sample, &s, 4);
+        in.have_sample = ul_sample_read_within(&smp->sample, &s, UL_SAMPLE_WAIT_NS);
         in.pos_mdeg = s.pos_mdeg;
         in.sample_t_ns = in.have_sample ? s.t_ns : 0;
-        in.now_ns = now;
+        /* Age is judged against the clock read after the sample: jointd wakes on
+           the same tick and may stamp its sample just after our wake-up. */
+        in.now_ns = ul_now_ns();
         in.setpoint_mdeg = atomic_load_explicit(&spt->setpoint_mdeg, memory_order_relaxed);
         in.outputs_on = atomic_load_explicit(&sup->oe_safe, memory_order_acquire) == 0;
 

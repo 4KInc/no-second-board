@@ -1,0 +1,9 @@
+# staleprobe 300 beside the fake-servo stack (linux-rt-tuned, 1500 MHz, loop with the bounded sample read); loop counters before and after (ulstat -1)
+# note: the stack was not armed (the arm request used the QNX path /dev/loop/arm), so outputs stayed SAFE; jointd and the loop ran and read samples as usual, which is what the probe measures
+kernel 6.18.66-v8-16k-rt+
+clock frequency(0)=1500016128 throttled=0x0
+isolation isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2 
+loop_before cycles 3000  missed 0  degraded 0  outputs SAFE (start-up, trips 0, arms 1)  wake max 8 us p99 5 us  work max 11 us  sample age 183 us  sp 90.000 ref 90.000 pos 90.000 deg  6 mA
+{"os": "Linux", "core": 2, "prio": 79, "reads": 150000, "stale": 12, "read_fail": 11, "old": 0, "ahead": 1, "ahead_max_ns": 19, "ahead_after": 0, "ahead_after_max_ns": 0, "age_max_us": 1164.4, "fail_wait_max_us": 0.06, "fail_wait_mean_us": 0.06, "fail_gaveup": 0, "fail_stamp_us": {"<5": 11, "5-20": 0, "20-100": 0, "100-500": 0, "500-2000": 0, ">2000": 0}}
+loop_after cycles 153000  missed 0  degraded 0  outputs SAFE (start-up, trips 0, arms 1)  wake max 14 us p99 5 us  work max 11 us  sample age 463 us  sp 90.000 ref 90.000 pos 90.000 deg  6 mA
+clock_after frequency(0)=1500016128 throttled=0x0

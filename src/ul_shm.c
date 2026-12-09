@@ -118,6 +118,17 @@ const void *ul_shm_attach(const char *name, unsigned size, unsigned wait_ms)
 
 void ul_sample_write(struct ul_seq_sample *box, const struct ul_sample *v) { SEQ_WRITE(box, v); }
 bool ul_sample_read(const struct ul_seq_sample *box, struct ul_sample *out, unsigned tries) { SEQ_READ(box, out, tries); }
+bool ul_sample_read_within(const struct ul_seq_sample *box, struct ul_sample *out, uint64_t max_ns)
+{
+    if (ul_sample_read(box, out, 4))
+        return true;
+    uint64_t t0 = ul_now_ns();
+    do {
+        if (ul_sample_read(box, out, 1))
+            return true;
+    } while (ul_now_ns() - t0 < max_ns);
+    return false;
+}
 void ul_command_write(struct ul_seq_command *box, const struct ul_command *v) { SEQ_WRITE(box, v); }
 bool ul_command_read(const struct ul_seq_command *box, struct ul_command *out, unsigned tries) { SEQ_READ(box, out, tries); }
 

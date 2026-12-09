@@ -64,6 +64,8 @@ test-host:
 	./build/host/test_loopd_advise
 	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_fake_servo tests/test_fake_servo.c src/fake_servo.c -lm
 	./build/host/test_fake_servo
+	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_sample_read tests/test_sample_read.c src/ul_shm.c
+	./build/host/test_sample_read
 	sh tests/check_loop_rules.sh
 	python3 tools/claims.py
 
