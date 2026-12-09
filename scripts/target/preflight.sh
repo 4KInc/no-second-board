@@ -103,5 +103,7 @@ QNX)
     info drm-rpi5 "pid ${drm:-none}, runmask ${drm_rm:-?} (has threads at priority 140)" ;;
   esac ;;
 esac
+fw=$(vcgencmd version 2>/dev/null | head -1 | sed 's/ *$//')
+info firmware "bootloader/firmware ${fw:-unknown} (vcgencmd version)"
 [ -n "$SIM" ] && info sim "simulated GPIO: timing not meaningful"
 [ $fails = 0 ]
