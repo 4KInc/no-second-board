@@ -285,6 +285,55 @@ claim("README.md", "sandbox: new name", [CONT_A2, CL_A],
       f"| Register a new service name | refused (`{pq['claim a new service name']}`) | **accepted** |"
       if pl["claim a new service name"] == "ok" else "(changed)")
 
+# --- README: results at a glance and the assessor's table
+claim("README.md", "glance: soak", SOAK,
+      f"**8 hours under memory load: 0 missed deadlines in {sk['window']['cycles']:,} cycles**" if sk["window"]["missed"] == 0 else "(missed)")
+claim("README.md", "glance: faults", FAULTS,
+      f"**{len(load(FAULTS)['faults'])} injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): "
+      f"**0 missed deadlines in the {len(survived)} the loop survived**" if sum(x["missed"] for x in survived) == 0 else "(missed)")
+claim("README.md", "glance: outside the OS", [E2_CAP, E2_RUN],
+      f"**Outputs cut in exactly the {e2s['trips']} faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's "
+      f"time to safe within {math.ceil(e2s['max_diff_us'] - 1e-6)} us" if e2s["trips_agree"] else "(trips disagree)")
+claim("README.md", "glance: language model", LLM,
+      "**A real language model generating text beside the loop: 0 missed** in three 300 s windows"
+      if all(load(f)["window"]["missed"] == 0 for f in LLM) else "(missed)")
+attempts = {k: v for k, v in probe(CONT_A2).items() if k != "scheduling restored"}
+refused = [k for k, v in attempts.items() if v.startswith("E")]
+allowed = sorted(k for k in attempts if k not in refused)
+ok_by_design = allowed == ["SCHED_FIFO 62", "SCHED_FIFO 63", "move to core 3"]
+a2_zero = all(v["window"]["missed"] == 0 and v["window"]["trips"] == 0 for v in a2.values())
+claim("README.md", "glance: sandbox", CONT_A2,
+      f"**The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get; "
+      f"{len(refused)} of its {len(attempts)} forbidden actions refused, the other {len(allowed)} allowed by design"
+      if a2_zero and ok_by_design else "(changed)")
+claim("README.md", "glance: Linux comparison", [LX_TU["load"]] + LOAD,
+      f"(76 us against QNX's {ql[0]}-{ql[-1]} us under full load)" if tl[0] == 76 else "(changed)")
+claim("README.md", "table: AI timing", CONT_A2,
+      f"| 0 missed, 0 trips in {len(a2)} windows of 60 s; p99 wake-up {a2['baseline-1']['wake_us']['p99']} us in every window, with and without a fault |"
+      if a2_zero and len({v['wake_us']['p99'] for v in a2.values()}) == 1 else "(changed)")
+drv = [x for x in load(FAULTS)["faults"] if x.get("target") in ("jointd", "i2c-dwc-rpi5", "rpi_gpio")]
+claim("README.md", "table: driver faults", FAULTS, f"| {len(drv)} driver faults, {sum(x['missed'] for x in drv)} missed deadlines |")
+claim("README.md", "table: sandbox probe", CONT_A2,
+      f"| {len(refused)} of {len(attempts)} refused, each with its exact error; the other {len(allowed)} (FIFO 62 and 63" if ok_by_design else "(changed)")
+ACCESS = "access-qnx-20261206-193332.json"
+ap = load(ACCESS)["probe"]
+acc, lim, rate = ap["access"], ap["advise_limits"], ap["advise_rate"]
+claim("README.md", "table: access checks", ACCESS,
+      f"| {sum(x['got'] == x['expected'] for x in acc)} of {len(acc)} access checks and {sum(x['got'] == x['expected'] for x in lim)} of {len(lim)} "
+      f"command-limit checks as specified; a burst of {rate['sent']} requests: {rate['accepted']} accepted, {rate['EAGAIN']} `EAGAIN` |")
+we = containment(CONT_E)
+claim("README.md", "table: explainer", CONT_E,
+      f"| 0 missed, 0 trips in {len(we)} windows; `HOLD` refused with `{pqe['loopd write advise HOLD']}` |"
+      if all(v["window"]["missed"] == 0 and v["window"]["trips"] == 0 for v in we.values()) else "(missed)")
+claim("README.md", "table: loop kill", FAULTS,
+      f"| outputs cut within {max(x['time_to_safe_ms'] for x in k):.1f} ms, {sum(x['tripped'] for x in k)} of {len(k)} |")
+lsw, qsw = ls_["window"], sk["window"]
+claim("README.md", "degraded cycles, QNX vs Linux soak", [SOAK, LSOAK],
+      f"{lsw['degraded']:,} of {lsw['cycles']:,} cycles ({100 * lsw['degraded'] / lsw['cycles']:.2f}%) in the tuned 8-hour soak, "
+      f"against {qsw['degraded']:,} of {qsw['cycles']:,} ({100 * qsw['degraded'] / qsw['cycles']:.1f}%) in QNX's")
+gen0 = next(b for b in load(BENCH) if not b["n_prompt"] and b["n_depth"] == 0)
+claim("README.md", "llama.cpp generation rate", BENCH, f"at {gen0['avg_ts']:.2f} tokens per second of generation")
+
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [
     ("README.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",

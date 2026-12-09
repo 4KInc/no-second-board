@@ -4,6 +4,14 @@
 
 QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not certified: an architecture demonstrator.
 
+> **Results at a glance** (QNX 8.0, Raspberry Pi 5, fake servo; every figure from a file in [`results/`](results/))
+> - **8 hours under memory load: 0 missed deadlines in 14,400,094 cycles** of the 500 Hz loop.
+> - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**.
+> - **Outputs cut in exactly the 20 faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's time to safe within 2 us.
+> - **A real language model generating text beside the loop: 0 missed** in three 300 s windows.
+> - **The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get; 12 of its 15 forbidden actions refused, the other 3 allowed by design, at no measurable cost to the loop.
+> - **Honest comparison:** tuned PREEMPT_RT Linux on the same board has the lower worst-case wake-up (76 us against QNX's 196-205 us under full load). What it cannot do is run the I2C bus driver as a process you can crash and restart.
+
 ## The problem
 
 A robot-arm maker wants to add an AI stall detector to its arm controller: a model that learns how much current each joint normally draws and notices when the arm pushes against something it shouldn't. Its safety assessor asks the obvious question: what stops the AI from disturbing the control loop that keeps the arm safe? A crash, a hang, a thread that never yields, a stray write into the loop's memory, a flood of commands.
@@ -14,34 +22,28 @@ This project is the evidence for leaving the second board out. The AI ([`ai_advi
 
 ## The evidence, as an assessor would ask for it
 
-The assessor is asking for freedom from interference in the ISO 26262 sense: evidence that a less trusted component (the AI) cannot cause a failure of a safety-relevant one (the loop) through timing and execution, through memory, or through the information it sends. Each row is a test we run and a file you can check.
+The assessor is asking for non-interference in the IEC 61508 sense (part 3, Annex F: software elements of different integrity on one computer): evidence that a less trusted component (the AI) cannot cause a failure of a safety-relevant one (the loop) through timing and execution, through memory, or through the information it sends. For industrial robots, ISO 10218 points safety functions to ISO 13849 or IEC 62061, the machinery standard built on IEC 61508; automotive's ISO 26262 calls the same idea freedom from interference. Each row is a test we run and a file you can check.
 
-*Numbers in brackets are placeholders until the final runs are in. What is measured so far, row by row, and the file behind every number: [docs/evidence.md](docs/evidence.md).*
+*Measured on QNX 8.0 with the fake servo; the real joint is being wired. The file behind every number, row by row: [docs/evidence.md](docs/evidence.md).*
 
 | Interference the assessor worries about | How it is contained on QNX | Evidence | Result |
 |---|---|---|---|
-| **Timing:** the AI crashes, hangs or spins at the highest priority it can get | the loop runs at priority 80, above the non-root ceiling of 63; the AI is non-root, with a CPU budget | [containment test](scripts/target/containment-test.sh): crash, freeze, runaway, probe | [N] missed deadlines, p99 wake-up [X] us vs [Y] us without the AI |
-| **Timing:** the drivers around the loop crash or hang (I2C bus, GPIO, joint driver) | each is an ordinary process, restarted by our own SLM instance | [fault campaign](scripts/target/fault-campaign.sh) | [N] faults, [N] missed deadlines |
+| **Timing:** the AI crashes, hangs or spins at the highest priority it can get | the loop runs at priority 80, above the non-root ceiling of 63; the AI is non-root, with a CPU budget | [containment test](scripts/target/containment-test.sh): crash, freeze, runaway, probe | 0 missed, 0 trips in 6 windows of 60 s; p99 wake-up 12 us in every window, with and without a fault |
+| **Timing:** the drivers around the loop crash or hang (I2C bus, GPIO, joint driver) | each is an ordinary process, restarted by our own SLM instance | [fault campaign](scripts/target/fault-campaign.sh) | 50 driver faults, 0 missed deadlines |
 | **Timing, seen from outside the OS** | the same fault campaign, recorded by a logic analyzer on the loop's timing pin, the fault marker and OE | [capture](scripts/e2-capture.sh), [`tools/e2.py`](tools/e2.py) | 80 faults: outputs cut in exactly the 20 the Pi logged, time to safe within 2 us of the Pi's own figure; at most 2.04 ms between loop cycles in the 70 faults the loop survived |
-| **Memory:** the AI writes to the loop's shared memory or maps the hardware registers | read-only mappings, its own uid, abilities denied and locked | sandbox probe: each forbidden action and the exact error it got | [N] of [N] refused |
-| **Information:** the AI sends bad or too many commands | its only output is `HOLD` or a `BACKOFF` of at most 5 degrees, through loopd, rate-limited | [access test](scripts/target/access-test.sh) | [N] of [N] checks as specified |
-| **Information:** a language model that explains the joint's state to the operator | no command rights at all: its group is accepted by no loopd node | containment test with the explainer: crash, freeze, runaway, probe | [N] missed deadlines; `HOLD` refused with [errno] |
-| **Information:** the AI's requests run loopd at high priority | QNX runs loopd's thread at the client's priority | [kernel trace](scripts/pi-trace.sh) | loopd at [P] while serving the AI |
-| **The loop itself fails** | a separate watchdog cuts the outputs when its heartbeat stops | fault campaign, `control_loop kill` | outputs cut within [T] ms, [N] of [N] |
-
-## Timing is close; containment is not
-
-We also run the same loop, on the same board, from the same source, on PREEMPT_RT Linux, tuned the way a careful integrator would (core 3 isolated, interrupts moved off it, clock pinned). Our QNX data already shows that under memory load the loop's worst wake-up is set by the Pi 5's shared memory system, not by the scheduler, so we expected a well-tuned PREEMPT_RT kernel to come close to QNX on worst-case timing. It did better than close: tuned PREEMPT_RT's worst wake-up under the full load was 76 us against QNX's 196-205 us, and it was lower in every profile we ran ([results below](#results-so-far-preempt_rt-linux)). Timing is not where QNX wins on this board, and we say so.
-
-Where the two differ is what happens when something next to the loop fails. On QNX the I2C bus driver, the GPIO manager, the joint driver and the AI are separate processes with their own memory: we kill and freeze them while the loop runs and count its deadlines. On Linux the I2C driver for the same bus is a kernel module (`i2c_designware_platform`) and its interrupt handler a kernel thread ([`results/linux-i2c-driver-20261207-221520.txt`](results/linux-i2c-driver-20261207-221520.txt)), so a fault there is a kernel fault and there is no process to kill; we do not stage one. The AI's containment does apply to both, and both pass it ([below](#the-ais-sandbox-on-both-kernels)). The joint-driver and loop-kill faults need a process supervisor on Linux, which we have not built, so the fault campaign is QNX only.
+| **Memory:** the AI writes to the loop's shared memory or maps the hardware registers | read-only mappings, its own uid, abilities denied and locked | sandbox probe: each forbidden action and the exact error it got | 12 of 15 refused, each with its exact error; the other 3 (FIFO 62 and 63, below the loop's 80, and moving onto core 3) are allowed by design and cost the loop nothing measurable |
+| **Information:** the AI sends bad or too many commands | its only output is `HOLD` or a `BACKOFF` of at most 5 degrees, through loopd, rate-limited | [access test](scripts/target/access-test.sh) | 28 of 28 access checks and 8 of 8 command-limit checks as specified; a burst of 30 requests: 3 accepted, 27 `EAGAIN` |
+| **Information:** a language model that explains the joint's state to the operator | no command rights at all: its group is accepted by no loopd node | containment test with the explainer: crash, freeze, runaway, probe | 0 missed, 0 trips in 6 windows; `HOLD` refused with `EACCES` |
+| **Information:** the AI's requests run loopd at high priority | QNX runs loopd's thread at the client's priority | [kernel trace](scripts/pi-trace.sh) | loopd ran at 20, the AI's own priority, while serving it (at 50 for a priority-50 client) |
+| **The loop itself fails** | a separate watchdog cuts the outputs when its heartbeat stops | fault campaign, `control_loop kill` | outputs cut within 7.1 ms, 10 of 10 |
 
 ## Same Pi, Two Kernels: QNX vs PREEMPT_RT
 
-*Written before the first Linux run, so the claim can't drift to fit the numbers.*
+### Timing: tuned Linux wins on this board. Driver isolation: only QNX has it.
 
-- **Worst-case timing.** Our QNX runs already show that under memory load the loop's worst wake-up is set by the Pi 5's shared memory system (caches and DRAM), not by the scheduler: keeping the load off the loop's core barely changes it (below). That is hardware, so we expect a well-tuned PREEMPT_RT kernel to land close to QNX on the memory test. If it does, we will say so.
-- **Fault containment.** This is where the two kernels differ by design. On QNX the I2C bus driver, the joint driver and the loop's helpers are ordinary processes: we kill and freeze them during a run and count the loop's missed deadlines. On Linux the I2C driver runs inside the kernel, so there is no driver process to kill; a fault there is a kernel fault. We report what we can test on each, nothing more.
-- **So the timing comparison supports the claim; it is not the whole claim.** The claim is that on QNX the loop keeps its deadlines while the parts around it fail.
+We run the same loop, on the same board, from the same source, on PREEMPT_RT Linux, tuned the way a careful integrator would (core 3 isolated, interrupts moved off it, clock pinned). Before the first Linux run we committed our prediction (commit `1152a06`, Dec 6 2026; the first Linux results are in `32e909f`, Dec 7): *"we expect a well-tuned PREEMPT_RT kernel to land close to QNX on the memory test. If it does, we will say so."* It did better than close: tuned PREEMPT_RT's worst wake-up under the full load was 76 us against QNX's 196-205 us, and it was lower in every profile we ran ([results below](#results-so-far-preempt_rt-linux)). Timing is not where QNX wins on this board, and we say so. The setup is not symmetric and that favours Linux (core 3 is reserved for the loop at boot on Linux only); we have not yet built the QNX boot image that would do the same.
+
+Where the two differ is what happens when something next to the loop fails. On QNX the I2C bus driver, the GPIO manager, the joint driver and the AI are separate processes with their own memory: we kill and freeze them while the loop runs and count its deadlines. On Linux the I2C driver for the same bus is a kernel module (`i2c_designware_platform`) and its interrupt handler a kernel thread ([`results/linux-i2c-driver-20261207-221520.txt`](results/linux-i2c-driver-20261207-221520.txt)), so a fault there is a kernel fault and there is no process to kill; we do not stage one. The AI's containment does apply to both, and both pass it ([below](#the-ais-sandbox-on-both-kernels)). The joint-driver and loop-kill faults need a process supervisor on Linux, which we have not built, so the fault campaign is QNX only.
 
 ### How the comparison is set up
 
@@ -82,6 +84,10 @@ Temperature, clock and throttling are read with `vcgencmd`, the firmware's own t
 - Earlier 60 s runs at the old priorities (loop at 60) are kept in `results/` and listed in [`docs/configuration.md`](docs/configuration.md); the table uses only the final configuration.
 
 Every row comes from a file in [`results/`](results/); `python3 tools/compare.py` rebuilds the table.
+
+### A language model on QNX 8.0: the llama.cpp port
+
+The `llm` rows run a real model, not a synthetic load: llama.cpp built for QNX 8.0 with the SDP's own compiler, running Qwen2.5-0.5B-Instruct at 20.16 tokens per second of generation on cores 0-2. The port is small: two build options and a 34-line patch, QNX branches only (`PATH_MAX`, and thread pinning in ggml, which had no affinity code for QNX, so its pinning option silently did nothing). The same model also runs as the operator's explainer, which answers questions about the joint and has no command rights at all. What it took, the exact commit, the patch and the token rates: [docs/llm.md](docs/llm.md).
 
 ### Results so far: PREEMPT_RT Linux
 
@@ -146,7 +152,7 @@ Files: [`containment-qnx-20261206-214717.json`](results/containment-qnx-20261206
 - The loop missed no deadline in any of the 70 faults it survived. Killing the loop itself is caught by the watchdog, which cut the outputs within 7.1 ms every time.
 - A frozen joint driver means the loop stops getting fresh samples; it asks for safe outputs after about 53 ms, every time. A crash of the joint driver is restarted (about 3 ms) before the samples go stale, so the outputs stay on.
 - I2C bus driver, BSP GPIO resource manager and AI advisor faults do not reach the loop: no deadline missed, outputs stay on. With the fake servo the joint driver does not use the I2C bus, so the I2C rows show isolation and restart, not how the joint recovers; the campaign is repeated on the real joint.
-- "Degraded" cycles (on time, but the newest sample slightly old) occur at about 3% of cycles with no fault at all (4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`); across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a single fault saw up to 22.
+- "Degraded" cycles (on time, but the newest sample slightly old) occur at about 3% of cycles with no fault at all (4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`); across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a single fault saw up to 22. The same code on Linux sees far fewer: 12,238 of 14,400,004 cycles (0.08%) in the tuned 8-hour soak, against 262,554 of 14,400,094 (1.8%) in QNX's. So the cause is on the OS side (how QNX schedules the joint driver, or the loop's lock-free read of its sample), not in the loop's logic; we have not pinned it down yet. Degraded cycles are on time: the loop holds its last command and only asks for safe outputs after 25 in a row (50 ms).
 - Times are software timestamps on `CLOCK_MONOTONIC`, polled every 1 ms; "time to safe" is the watchdog's own trip timestamp minus the fault's. They are checked from outside the OS below.
 
 ### Seen from outside the OS
@@ -157,6 +163,6 @@ The same campaign (80 faults, `results/faults-qnx-fake-20261207-190015.json`) re
 - Time to safe agrees with the Pi's own figure to within 2 us in every one of the 20 (joint-driver freeze 52.646 / 53.483 ms median / max on the analyzer; loop kill 6.733 / 6.938 ms).
 - In the 70 faults the loop survived, the analyzer saw at most 2.04 ms between the starts of two cycles (period 2 ms): no missed deadline, seen from outside.
 - The analyzer's clock runs -6.3 ppm against the Pi's; after a straight-line fit every marker edge lies within 7 us of the time the Pi recorded for that fault.
-- These are times to the OE pin, the signal that switches the PCA9685's outputs off; the PCA9685 is not wired yet, so the servo pulse itself is checked with the real joint.
+- These are times to the OE pin, the signal that switches the PCA9685's outputs off. The PCA9685 is now on the bus; the servo pulse itself is recorded with the real joint.
 
 The exact configuration behind every result (kernels, clocks, priorities, the advisor's sandbox, which run used which settings) is in [`docs/configuration.md`](docs/configuration.md).
