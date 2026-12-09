@@ -13,8 +13,9 @@ The board's bootloader (in its own EEPROM, not on the card) differs between the 
 | Item | Setting |
 |---|---|
 | OS | QNX 8.0.0, Raspberry Pi 5 quick-start image (`uname -v`: 2026/06/05-16:21:14EDT) |
-| CPU clock | fixed 1500 MHz: QNX does no frequency scaling. Read with `vcgencmd measure_clock arm` before and after every window |
+| CPU clock | fixed 1500 MHz: QNX does no frequency scaling. On the 2026-05-26 bootloader the firmware starts QNX at 2400 MHz unless `config.txt` says otherwise, so from Dec 9 `/boot/config.txt` ends with `arm_freq=1500`. Read with `vcgencmd measure_clock arm` before and after every window |
 | Core isolation | none at boot (QNX 8 would need a custom boot image). `qnx-isolated` runs pin our background load to cores 0-2 with runmasks; QNX's own services still run on any core |
+| `qnx-tuned` (Dec 9) | `/system/etc/startup/post_startup.sh` starts the display driver as `on -C 0 drm-rpi5 -u 36:36` (core 0 only; it has threads at priority 140 and also provides `/dev/vcio` for `vcgencmd`, so it keeps running), and `screen`, `fullscreen-winmgr` and `io-snd` are stopped after boot. `preflight.sh` fails a `qnx-tuned` window if any of the three runs or the driver's runmask is not `0x00000001` |
 | Process manager | `procnto-smp-instr` as shipped in the image, started without `-P`, so the non-root priority ceiling is the default 63. No adaptive partitioning (APS) scheduler in this image |
 | I2C bus driver | `i2c-dwc-rpi5` for bus 1, run and restarted by our own SLM instance ([`sp2k-slm.xml`](../scripts/target/sp2k-slm.xml), started by [`slm-start.sh`](../scripts/target/slm-start.sh)) |
 | Our SLM instance | at `/dev/sp2k/slm`: `i2c1` (bus 1 driver), `rpi_gpio` (`-u 522:522`), `watchdog`, `loopd`, `jointd`, `ai_advisor` (`-Z`), `control_loop`; every component is restarted when it dies |
@@ -86,8 +87,8 @@ Groups: `sp2k-op` (gid 5201) and `sp2k-advise` (gid 5202), created by [`advise-g
 
 | Protection | QNX 8.0 (measured: `results/containment-qnx-20261206-200901.json`) | Linux (measured: `results/containment-linux-20261207-220114.json`) |
 |---|---|---|
-| CPU budget | `SCHED_SPORADIC`: priority 20 for 2 ms per 20 ms, then 5. **Not a boundary against a hostile advisor**: it may change its own policy (measured: it switched itself to `SCHED_FIFO` 63). What holds is the priority ceiling below | cgroup v2 `cpu.max` 2 ms per 20 ms on its own cgroup, which it cannot leave without privileges; `SCHED_OTHER` nice 10 |
-| Real-time priority | non-root ceiling 63 (procnto default; `-P` in a custom boot image would lower it); the stack runs at 65-81, out of reach | unprivileged processes get no real-time priority (`RLIMIT_RTPRIO` 0, no capabilities) |
+| CPU budget | `SCHED_SPORADIC`: priority 20 for 2 ms per 20 ms, then 5. **Not a boundary against a hostile advisor**: it may change its own policy (measured: it switched itself to `SCHED_FIFO` 63). What holds is the priority cap below | cgroup v2 `cpu.max` 2 ms per 20 ms on its own cgroup, which it cannot leave without privileges; `SCHED_OTHER` nice 10 |
+| Real-time priority | from Dec 9: `PROCMGR_AID_PRIORITY` allowed only in the subrange 1 to the AI's own priority (advisor 20, explainer 10) for non-root, denied for root, both locked, set before the AI drops to its uid. A non-root process can neither set nor widen the subrange (`EPERM`, bench probe). Before Dec 9: the non-root ceiling 63 (procnto default). The stack runs at 65-81 either way | unprivileged processes get no real-time priority (`RLIMIT_RTPRIO` 0, no capabilities) |
 | Cores | runmask on core 0, but the advisor can move itself (measured: onto the loop's core 3; the loop at 80 preempts it) | cgroup `cpuset.cpus` 0-2, which it cannot widen |
 | Physical memory, registers | `PROCMGR_AID_MEM_PHYS` (and `IO`, `INTERRUPT`, ...) denied and locked: RP1 mapping `EPERM` | no capabilities; `/dev/mem` root-only, `/dev/gpiomem0` group `gpio` |
 | New processes | `PROCMGR_AID_FORK` / `SPAWN` denied: `fork` `EPERM` | seccomp filter: `clone` only with `CLONE_THREAD`, `fork`/`vfork` `EPERM`, threads allowed (`RLIMIT_NPROC` 0 would also block threads: on Linux they count against it) |
@@ -145,6 +146,10 @@ Pi 5, fixed 1500 MHz, fake servo (no joint wired yet) with the real RP1 GPIO out
 | `containment-linux-20261207-220114.json`, `containment-linux-explainer-20261207-220723.json` | advisor and explainer containment on Linux | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
 | `linux-rt-tuned-soak-20261207-233148.json` | Linux 8-hour soak, memory load only, core 3 isolated | 80 / 81 / 70 / 65 | 28,800 s | clock, temperature, throttle, core-3 interrupts and preflight: yes |
 | `linux-i2c-driver-20261207-221520.txt` | where Linux's driver for I2C bus 1 runs (kernel module, kernel-thread interrupt handler) | not relevant | | not applicable |
+| `wake-trace-qnx-20261208-233531.md` (+ `.json`, `.kev.gz`) | kernel trace under full load: what runs on core 3 when the loop wakes late (bootloader 2026-05-26, clock not recorded, most likely 2400 MHz: see the file) | 80 / 81 / 70 / 65 | 5.7 s | not applicable |
+| `qnx-tuned-load-20261209-054936.json`, `qnx-tuned-idle-20261209-055456.json`, `qnx-load-20261209-061811.json`, `qnx-idle-20261209-062325.json` | same-bootloader comparison, QNX: tuned and stock (bootloader 2026-05-26, `arm_freq=1500`) | 80 / 81 / 70 / 65 | 300 s | clock, temperature, throttle and preflight (display stack and driver runmask): yes |
+| `linux-rt-tuned-load-20261209-010700.json`, `linux-rt-tuned-idle-20261209-011212.json` | same-bootloader comparison, Linux tuned (bootloader 2026-05-26 in the preflight report, `arm_freq=1500`) | 80 / 81 / 70 / 65 | 300 s | clock, temperature, throttle, core-3 interrupts and preflight: yes |
+| `containment-qnx-20261209-064314.json`, `containment-qnx-explainer-20261209-065336.json` | advisor and explainer containment with the priority cap, `qnx-tuned` (checked by hand before, on the same boot; the files do not record it) | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
 
 The final timing runs (300 s, both kernels) use the current harness and priorities and record everything listed at the top of this page.
 

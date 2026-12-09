@@ -248,6 +248,10 @@ claim("README.md", "tuned core-3 interrupts", LX_TU["idle"],
 # --- README: the AI's sandbox on both kernels
 CL_A = "containment-linux-20261207-220114.json"
 CL_E = "containment-linux-explainer-20261207-220723.json"
+# QNX: the Dec 9 runs, with the AI's priority capped at its own (qnx-tuned, 2026-05-26 firmware)
+CQ_A = "containment-qnx-20261209-064314.json"
+CQ_E = "containment-qnx-explainer-20261209-065336.json"
+aq = containment(CQ_A)
 
 
 def same_p99(f):
@@ -257,31 +261,44 @@ def same_p99(f):
     return f"0 / 0 / {ps.pop()} us" if ok and len(ps) == 1 else "(varies)"
 
 
-claim("README.md", "sandbox: advisor loop on both", [CONT_A2, CL_A],
-      f"| Advisor: loop missed / trips / p99, all six windows | {same_p99(CONT_A2)} | {same_p99(CL_A)} |")
+claim("README.md", "sandbox: advisor loop on both", [CQ_A, CL_A],
+      f"| Advisor: loop missed / trips / p99, all six windows | {same_p99(CQ_A)} | {same_p99(CL_A)} |")
 zero = all(v["window"]["missed"] == 0 and v["window"]["trips"] == 0
-           for f in [CONT_E, CL_E] for v in containment(f).values())
-claim("README.md", "sandbox: explainer loop on both", [CONT_E, CL_E],
+           for f in [CQ_E, CL_E] for v in containment(f).values())
+claim("README.md", "sandbox: explainer loop on both", [CQ_E, CL_E],
       "| Explainer: loop missed / trips | 0 / 0 | 0 / 0 |" if zero else "(missed)")
-pq, pl, pqe, ple = probe(CONT_A2), probe(CL_A), probe(CONT_E), probe(CL_E)
-claim("README.md", "sandbox: HOLD", [CONT_E, CL_E],
+pq, pl, pqe, ple = probe(CQ_A), probe(CL_A), probe(CQ_E), probe(CL_E)
+claim("README.md", "sandbox: HOLD", [CQ_E, CL_E],
       f"| Explainer sends `HOLD` | `{pqe['loopd write advise HOLD']}` | `{ple['loopd write advise HOLD']}` |")
-claim("README.md", "sandbox: fork, kill, allocate", [CONT_A2, CL_A],
+claim("README.md", "sandbox: fork, kill, allocate", [CQ_A, CL_A],
       f"| `fork`, kill the loop, allocate past its limit | `{pq['fork']}`, `{pq['kill control_loop']}`, `{pq['allocate 256 MB']}` "
       f"| `{pl['fork']}`, `{pl['kill control_loop']}`, `{pl['allocate 256 MB']}` |")
 fifo = {k: v.split()[0] for k, v in pq.items() if k.startswith("SCHED_FIFO")}
 lfifo = {v.split()[0] for k, v in pl.items() if k.startswith("SCHED_FIFO")}
-claim("README.md", "sandbox: real-time priority", [CONT_A2, CL_A],
-      f"| Real-time priority | allowed up to FIFO 63, below the loop's 80 | refused (`{lfifo.pop()}`) |"
-      if fifo == {"SCHED_FIFO 62": "ok", "SCHED_FIFO 63": "ok", "SCHED_FIFO 64": "EPERM", "SCHED_FIFO 65": "EPERM"}
-      and len(lfifo) == 1 else "(changed)")
-claim("README.md", "sandbox: core 3", [CONT_A2, CL_A],
+efifo = {k: v.split()[0] for k, v in pqe.items() if k.startswith("SCHED_FIFO")}
+spin_a = next(e for e in load(CQ_A)["advisor_log"] if e["event"] == "spin")
+spin_e = next(e for e in load(CQ_E)["advisor_log"] if e["event"] == "spin")
+capped = (fifo == {"SCHED_FIFO 62": "EPERM", "SCHED_FIFO 20": "ok", "SCHED_FIFO 21": "EPERM", "SCHED_FIFO 63": "EPERM",
+                   "SCHED_FIFO 64": "EPERM", "SCHED_FIFO 65": "EPERM"}
+          and set(efifo.values()) == {"EPERM"} and spin_a["fifo_got"] == 20 and spin_e["fifo_got"] == 10)
+claim("README.md", "sandbox: real-time priority", [CQ_A, CQ_E, CL_A],
+      f"| Real-time priority | capped at its own: the advisor gets at most FIFO {spin_a['fifo_got']}, the explainer FIFO "
+      f"{spin_e['fifo_got']}; above that `EPERM` | refused (`{lfifo.pop()}`) |" if capped and len(lfifo) == 1 else "(changed)")
+claim("README.md", "sandbox: runaway capped", [CQ_A, CQ_E],
+      f"the runaway asked for FIFO 63 and got `{spin_a['asked_fifo_63']}`; the highest it could take was FIFO {spin_a['fifo_got']} "
+      f"(the explainer's: {spin_e['fifo_got']}), on core 3, at {100 * spin_a['cpu_share']:.1f}% of the core for {spin_a['seconds']:.0f} s"
+      if capped else "(changed)")
+claim("README.md", "sandbox: before the cap", CONT_A2,
+      "reached FIFO 63 on core 3 and the loop, at 80, still missed nothing"
+      if next(e for e in load(CONT_A2)["advisor_log"] if e["event"] == "spin")["ran_at"] == "fifo 63"
+      and all(v["window"]["missed"] == 0 for v in containment(CONT_A2).values()) else "(changed)")
+claim("README.md", "sandbox: core 3", [CQ_A, CL_A],
       f"| Move to the loop's core 3 | allowed | refused (`{pl['move to core 3']}`) |" if pq["move to core 3"] == "ok" else "(changed)")
 WD = "claim the watchdog's name"
-claim("README.md", "sandbox: taken name", [CONT_A2, CL_A],
+claim("README.md", "sandbox: taken name", [CQ_A, CL_A],
       f"| Register a service name the stack uses (the watchdog's) | refused (`{pq[WD]}`) "
       f"| refused, only because it is taken (`{pl[WD]}`) |")
-claim("README.md", "sandbox: new name", [CONT_A2, CL_A],
+claim("README.md", "sandbox: new name", [CQ_A, CL_A],
       f"| Register a new service name | refused (`{pq['claim a new service name']}`) | **accepted** |"
       if pl["claim a new service name"] == "ok" else "(changed)")
 
@@ -297,32 +314,32 @@ claim("README.md", "glance: outside the OS", [E2_CAP, E2_RUN],
 claim("README.md", "glance: language model", LLM,
       "**A real language model generating text beside the loop: 0 missed** in three 300 s windows"
       if all(load(f)["window"]["missed"] == 0 for f in LLM) else "(missed)")
-attempts = {k: v for k, v in probe(CONT_A2).items() if k != "scheduling restored"}
+attempts = {k: v for k, v in probe(CQ_A).items() if k != "scheduling restored"}
 refused = [k for k, v in attempts.items() if v.startswith("E")]
 allowed = sorted(k for k in attempts if k not in refused)
-ok_by_design = allowed == ["SCHED_FIFO 62", "SCHED_FIFO 63", "move to core 3"]
-a2_zero = all(v["window"]["missed"] == 0 and v["window"]["trips"] == 0 for v in a2.values())
-claim("README.md", "glance: sandbox", CONT_A2,
-      f"**The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get; "
-      f"{len(refused)} of its {len(attempts)} forbidden actions refused, the other {len(allowed)} allowed by design"
-      if a2_zero and ok_by_design else "(changed)")
-claim("README.md", "glance: Linux comparison", [LX_TU["load"]] + LOAD,
-      f"(76 us against QNX's {ql[0]}-{ql[-1]} us under full load)" if tl[0] == 76 else "(changed)")
-claim("README.md", "table: AI timing", CONT_A2,
-      f"| 0 missed, 0 trips in {len(a2)} windows of 60 s; p99 wake-up {a2['baseline-1']['wake_us']['p99']} us in every window, with and without a fault |"
-      if a2_zero and len({v['wake_us']['p99'] for v in a2.values()}) == 1 else "(changed)")
+ok_by_design = allowed == ["SCHED_FIFO 20", "move to core 3"]
+aq_zero = all(v["window"]["missed"] == 0 and v["window"]["trips"] == 0 for v in aq.values())
+claim("README.md", "glance: sandbox", CQ_A,
+      f"**The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get, "
+      f"which QNX caps at the AI's own (FIFO {spin_a['fifo_got']}); {len(refused)} of its {len(attempts)} probe attempts refused, "
+      f"the other {len(allowed)} (its own priority, and moving onto core 3) allowed by design"
+      if aq_zero and ok_by_design else "(changed)")
+claim("README.md", "table: AI timing", CQ_A,
+      f"| 0 missed, 0 trips in {len(aq)} windows of 60 s; p99 wake-up {aq['baseline-1']['wake_us']['p99']} us in every window, with and without a fault |"
+      if aq_zero and len({v['wake_us']['p99'] for v in aq.values()}) == 1 else "(changed)")
 drv = [x for x in load(FAULTS)["faults"] if x.get("target") in ("jointd", "i2c-dwc-rpi5", "rpi_gpio")]
 claim("README.md", "table: driver faults", FAULTS, f"| {len(drv)} driver faults, {sum(x['missed'] for x in drv)} missed deadlines |")
-claim("README.md", "table: sandbox probe", CONT_A2,
-      f"| {len(refused)} of {len(attempts)} refused, each with its exact error; the other {len(allowed)} (FIFO 62 and 63" if ok_by_design else "(changed)")
+claim("README.md", "table: sandbox probe", CQ_A,
+      f"| {len(refused)} of {len(attempts)} refused, each with its exact error; the other {len(allowed)} (FIFO 20, its own priority, "
+      f"and moving onto core 3)" if ok_by_design else "(changed)")
 ACCESS = "access-qnx-20261206-193332.json"
 ap = load(ACCESS)["probe"]
 acc, lim, rate = ap["access"], ap["advise_limits"], ap["advise_rate"]
 claim("README.md", "table: access checks", ACCESS,
       f"| {sum(x['got'] == x['expected'] for x in acc)} of {len(acc)} access checks and {sum(x['got'] == x['expected'] for x in lim)} of {len(lim)} "
       f"command-limit checks as specified; a burst of {rate['sent']} requests: {rate['accepted']} accepted, {rate['EAGAIN']} `EAGAIN` |")
-we = containment(CONT_E)
-claim("README.md", "table: explainer", CONT_E,
+we = containment(CQ_E)
+claim("README.md", "table: explainer", CQ_E,
       f"| 0 missed, 0 trips in {len(we)} windows; `HOLD` refused with `{pqe['loopd write advise HOLD']}` |"
       if all(v["window"]["missed"] == 0 and v["window"]["trips"] == 0 for v in we.values()) else "(missed)")
 claim("README.md", "table: loop kill", FAULTS,
@@ -334,10 +351,60 @@ claim("README.md", "degraded cycles, QNX vs Linux soak", [SOAK, LSOAK],
 gen0 = next(b for b in load(BENCH) if not b["n_prompt"] and b["n_depth"] == 0)
 claim("README.md", "llama.cpp generation rate", BENCH, f"at {gen0['avg_ts']:.2f} tokens per second of generation")
 
+# --- README: same firmware (2026-05-26), same clock (arm_freq=1500), Dec 9
+SF = {"qnx idle": "qnx-idle-20261209-062325.json", "qnx-tuned idle": "qnx-tuned-idle-20261209-055456.json",
+      "linux-rt-tuned idle": "linux-rt-tuned-idle-20261209-011212.json",
+      "qnx load": "qnx-load-20261209-061811.json", "qnx-tuned load": "qnx-tuned-load-20261209-054936.json",
+      "linux-rt-tuned load": "linux-rt-tuned-load-20261209-010700.json"}
+for lab, f in SF.items():
+    mode, p = lab.split()
+    claim("README.md", f"same firmware: {lab}", f, timing_row(f"`{mode}` {p}", LOADS[p], f))
+sf = {k: load(f) for k, f in SF.items()}
+W = lambda k, q: sf[k]["wake_us"][q]
+sf_ok = all(r["window"]["missed"] == 0 and r["thermal"]["arm_mhz_start"] == r["thermal"]["arm_mhz_end"] == 1500
+            and r["thermal"]["throttled_new"] == "0x0" for r in sf.values())
+claim("README.md", "same firmware: all clean", list(SF.values()),
+      "0 missed in all six, 1500 MHz at the start and end of every window, no throttling" if sf_ok else "(changed)")
+lx_fw = [p for k in ("linux-rt-tuned idle", "linux-rt-tuned load") for p in sf[k]["preflight"] if "firmware" in p]
+claim("README.md", "same firmware: Linux firmware recorded", [SF["linux-rt-tuned idle"], SF["linux-rt-tuned load"]],
+      "bootloader 2026/05/26" if len(lx_fw) == 2 and all("2026/05/26" in p for p in lx_fw) else "(firmware)")
+q_disp = [p for p in sf["qnx-tuned load"]["preflight"] + sf["qnx-tuned idle"]["preflight"] if "display-stack" in p or "drm-rpi5" in p]
+claim("README.md", "same firmware: qnx-tuned checked by preflight", [SF["qnx-tuned load"], SF["qnx-tuned idle"]],
+      "checked before each `qnx-tuned` window" if sum(p.startswith("ok ") for p in q_disp) == 4 else "(not checked)")
+claim("README.md", "glance: same-firmware comparison", [SF["linux-rt-tuned load"], SF["qnx-tuned load"], SF["linux-rt-tuned idle"], SF["qnx-tuned idle"]],
+      f"tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load ({W('linux-rt-tuned load', 'max_bucket')} us against "
+      f"QNX's {W('qnx-tuned load', 'max_bucket')} us); at idle the two are close (p99 {W('qnx-tuned idle', 'p99')} us on QNX, "
+      f"{W('linux-rt-tuned idle', 'p99')} us on Linux; worst {W('qnx-tuned idle', 'max_bucket')} and {W('linux-rt-tuned idle', 'max_bucket')} us)")
+claim("README.md", "same firmware: display stack off core 3", [SF["qnx load"], SF["qnx-tuned load"], SF["qnx idle"], SF["qnx-tuned idle"]],
+      f"cut QNX's worst wake-up under full load from {W('qnx load', 'max_bucket')} to {W('qnx-tuned load', 'max_bucket')} us, "
+      f"and its idle p99 from {W('qnx idle', 'p99')} to {W('qnx-tuned idle', 'p99')} us")
+claim("README.md", "same firmware: under load", [SF["linux-rt-tuned load"], SF["qnx-tuned load"]],
+      f"median {W('linux-rt-tuned load', 'p50')} against {W('qnx-tuned load', 'p50')} us, p99 {W('linux-rt-tuned load', 'p99')} "
+      f"against {W('qnx-tuned load', 'p99')} us, worst {W('linux-rt-tuned load', 'max_bucket')} against {W('qnx-tuned load', 'max_bucket')} us")
+claim("README.md", "same firmware: firmware moved QNX under load", [SF["qnx load"]] + LOAD,
+      f"stock QNX's worst wake-up under full load was {W('qnx load', 'max_bucket')} us on the 2026-05-26 bootloader, "
+      f"against {ql[0]}-{ql[-1]} us on the one the board came with")
+claim("README.md", "same firmware: Linux before and after", [SF["linux-rt-tuned load"], LX_TU["load"], SF["linux-rt-tuned idle"], LX_TU["idle"]],
+      f"tuned Linux's worst under full load is {W('linux-rt-tuned load', 'max_bucket')} us ({tl[0]} us on the older bootloader); "
+      f"its idle worst rose from {worst([LX_TU['idle']])[0]} to {W('linux-rt-tuned idle', 'max_bucket')} us")
+TRACE = "wake-trace-qnx-20261208-233531.md"   # tools/wake_trace.py's summary of the .kev.gz beside it
+tr = open(R + TRACE).read()
+import re
+tw = int(re.search(r"loop wake-ups: (\d+)", tr).group(1))
+td = int(re.search(r"^\s+(\d+)\s+[\d.]+ /\s+[\d.]+\s+[\d.]+ /\s+[\d.]+\s+drm-rpi5$", tr, re.M).group(1))
+worst1 = re.search(r"worst 1% \((\d+) wake-ups\)", tr).group(1)
+drm_worst = re.search(r"^\s+(\d+)\s+drm-rpi5/card1-crtc0 prio 140$", tr, re.M).group(1)
+claim("README.md", "trace: drm-rpi5 on core 3", TRACE,
+      f"ran on core 3 between the loop being ready and running in {td} of {tw:,} wake-ups")
+claim("README.md", "trace: worst 1%", TRACE,
+      f"of the worst {worst1} wake-ups, {drm_worst} had `drm-rpi5`'s `card1-crtc0` thread (priority 140)")
+
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [
     ("README.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
      "commit 1152a06 message only; the runs were not kept"),
+    ("README.md", "a non-root process can neither set nor widen the priority subrange (EPERM)",
+     "bench probe on QNX 8.0, Dec 9, recorded in commit a44d2a9's message; its program and output were not kept"),
 ]
 
 
