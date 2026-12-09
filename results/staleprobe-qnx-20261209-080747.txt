@@ -1,0 +1,8 @@
+# staleprobe 300 beside the fake-servo stack (qnx-tuned, 1500 MHz); loop counters before and after (ulstat -1)
+kernel 8.0.0 2026/06/05-16:21:14EDT
+clock frequency(0)=1500016128 throttled=0x0
+qtime   nsec_inc:000f4240
+loop_before cycles 372263  missed 0  degraded 14863  outputs ON (none, trips 0, arms 1)  wake max 41 us p99 6 us  work max 16 us  sample age 806 us  sp 90.000 ref 90.000 pos 90.000 deg  81 mA
+{"os": "QNX", "core": 2, "prio": 79, "reads": 150000, "stale": 8895, "read_fail": 8402, "old": 0, "ahead": 493, "ahead_max_ns": 4056, "ahead_after": 0, "ahead_after_max_ns": 0, "age_max_us": 2006.4, "fail_wait_max_us": 4.44, "fail_wait_mean_us": 0.16, "fail_gaveup": 0, "fail_stamp_us": {"<5": 8401, "5-20": 1, "20-100": 0, "100-500": 0, "500-2000": 0, ">2000": 0}}
+loop_after cycles 522279  missed 0  degraded 19545  outputs ON (none, trips 0, arms 1)  wake max 41 us p99 6 us  work max 16 us  sample age 694 us  sp 90.000 ref 90.000 pos 90.000 deg  77 mA
+clock_after frequency(0)=1500012800 throttled=0x0

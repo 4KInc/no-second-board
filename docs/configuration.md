@@ -150,6 +150,7 @@ Pi 5, fixed 1500 MHz, fake servo (no joint wired yet) with the real RP1 GPIO out
 | `qnx-tuned-load-20261209-054936.json`, `qnx-tuned-idle-20261209-055456.json`, `qnx-load-20261209-061811.json`, `qnx-idle-20261209-062325.json` | same-bootloader comparison, QNX: tuned and stock (bootloader 2026-05-26, `arm_freq=1500`) | 80 / 81 / 70 / 65 | 300 s | clock, temperature, throttle and preflight (display stack and driver runmask): yes |
 | `linux-rt-tuned-load-20261209-010700.json`, `linux-rt-tuned-idle-20261209-011212.json` | same-bootloader comparison, Linux tuned (bootloader 2026-05-26 in the preflight report, `arm_freq=1500`) | 80 / 81 / 70 / 65 | 300 s | clock, temperature, throttle, core-3 interrupts and preflight: yes |
 | `containment-qnx-20261209-064314.json`, `containment-qnx-explainer-20261209-065336.json` | advisor and explainer containment with the priority cap, `qnx-tuned` (checked by hand before, on the same boot; the files do not record it) | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
+| `staleprobe-qnx-20261209-080747.txt` | why the loop sees degraded cycles: `staleprobe 300` (core 2, FIFO 79, read-only) beside the fake-servo stack, `qnx-tuned`, with the loop's counters before and after and QNX's clock tick (`nsec_inc`) | 80 / 81 / 70 / 65 | 300 s | clock and throttle before and after |
 
 The final timing runs (300 s, both kernels) use the current harness and priorities and record everything listed at the top of this page.
 

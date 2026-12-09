@@ -160,3 +160,5 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | README.md | same firmware: Linux before and after | `linux-rt-tuned-load-20261209-010700.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-idle-20261209-011212.json`, `linux-rt-tuned-idle-20261207-183823.json` | `tuned Linux's worst under full load is 87 us (76 us on the older bootloader); its idle wor` |
 | README.md | trace: drm-rpi5 on core 3 | `wake-trace-qnx-20261208-233531.md` | `ran on core 3 between the loop being ready and running in 450 of 2,842 wake-ups` |
 | README.md | trace: worst 1% | `wake-trace-qnx-20261208-233531.md` | `of the worst 28 wake-ups, 17 had `drm-rpi5`'s `card1-crtc0` thread (priority 140)` |
+| README.md | degraded cycles: cause | `staleprobe-qnx-20261209-080747.txt` | `In 300 s the probe's read failed 8,402 times, every time with the writer mid-write: it fin` |
+| README.md | degraded cycles: 1 ms tick | `staleprobe-qnx-20261209-080747.txt` | `woken by the same 1 ms clock tick` |

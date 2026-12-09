@@ -399,6 +399,19 @@ claim("README.md", "trace: drm-rpi5 on core 3", TRACE,
 claim("README.md", "trace: worst 1%", TRACE,
       f"of the worst {worst1} wake-ups, {drm_worst} had `drm-rpi5`'s `card1-crtc0` thread (priority 140)")
 
+# --- README: why QNX sees degraded cycles (staleprobe beside the loop)
+SP = "staleprobe-qnx-20261209-080747.txt"
+sp_lines = open(R + SP).read().splitlines()
+spj = json.loads(next(l for l in sp_lines if l.startswith("{")))
+fs = spj["fail_stamp_us"]
+claim("README.md", "degraded cycles: cause", SP,
+      f"In 300 s the probe's read failed {spj['read_fail']:,} times, every time with the writer mid-write: it finished within "
+      f"{spj['fail_wait_max_us']:.2f} us (mean {spj['fail_wait_mean_us']:.2f} us), and in {fs['<5']:,} of them the sample it then "
+      f"published was stamped within 5 us of the probe's wake-up. No sample was ever older than the 4 ms limit"
+      if spj["fail_gaveup"] == 0 and spj["old"] == 0 and spj["ahead_after"] == 0 and spj["reads"] == 150000 else "(changed)")
+claim("README.md", "degraded cycles: 1 ms tick", SP,
+      "woken by the same 1 ms clock tick" if any("nsec_inc:000f4240" in l for l in sp_lines) else "(tick)")
+
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [
     ("README.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
