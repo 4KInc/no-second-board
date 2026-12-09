@@ -29,11 +29,14 @@ sh "$d"/preflight.sh $LOOP qnx > /tmp/wt-preflight.txt || { cat /tmp/wt-prefligh
 "$d"/fault_injector load "$load_secs" "$d" & LP=$!
 sleep 5
 rm -f /tmp/wake.kev
+echo "clock before: $(vcgencmd measure_clock arm 2>&1) $(vcgencmd get_throttled 2>&1)"
 "$d"/ulreport -S /tmp/wt-base.txt || exit 1
 tracelogger -w -F 1 -k 64 -b 512 -n 0 -s "$tsecs" -f /tmp/wake.kev > /tmp/wt-tracelogger.log 2>&1
 "$d"/ulreport -S /tmp/wt-end.txt || exit 1
 wait $LP; LP=""
 "$d"/ulreport -b /tmp/wt-base.txt -e /tmp/wt-end.txt -l wake-trace -p load > /tmp/wake-loop.json || exit 1
+echo "clock after: $(vcgencmd measure_clock arm 2>&1) $(vcgencmd get_throttled 2>&1)"
+sed 's/^/preflight /' /tmp/wt-preflight.txt
 "$d"/ulstat -1
 echo "wake-trace: $(ls -l /tmp/wake.kev | awk '{print $5}') bytes in /tmp/wake.kev"
 tail -3 /tmp/wt-tracelogger.log

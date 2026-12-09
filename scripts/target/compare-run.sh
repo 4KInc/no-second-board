@@ -28,6 +28,10 @@
 #   qnx-isolated-<profile>    QNX 8.0, -i: the load is pinned to cores 0-2, off the loop's
 #                             core. Only our load: QNX's own services still float (QNX 8
 #                             has no boot-time isolation without a custom boot image).
+#   qnx-tuned-<profile>       QNX 8.0 with the quick-start image's display stack out of the
+#                             loop's way: drm-rpi5 started on core 0 at boot (on -C 0 in
+#                             post_startup.sh), screen, fullscreen-winmgr and io-snd
+#                             stopped (slay them first). -i adds -isolated.
 #   linux-rt-<profile>        PREEMPT_RT kernel, boot settings as installed
 #   linux-rt-tuned-<profile>  PREEMPT_RT + isolcpus=3 irqaffinity=0-2 (rt-tune.sh on)
 #                             + performance governor
@@ -73,7 +77,14 @@ CLOCK_KHZ=1500000
 saved=""
 save_set() { [ -w "$1" ] || return 0; saved="$saved $1:$(cat "$1")"; echo "$2" > "$1"; }
 case $(uname -s) in
-QNX) label=qnx; [ $ISO = 1 ] && label=qnx-isolated ;;
+QNX)
+  # The quick-start image starts a display stack; its driver drm-rpi5 runs
+  # threads at priority 140, above the loop (results/wake-trace-qnx-*). Tuned:
+  # drm-rpi5 started on core 0 at boot (it also serves vcgencmd's /dev/vcio)
+  # and the rest of the display stack stopped. preflight checks both.
+  label=qnx
+  sh "$d"/preflight.sh --display-running >/dev/null || label=qnx-tuned
+  [ $ISO = 1 ] && label=$label-isolated ;;
 Linux)
   [ $ISO = 1 ] && { echo "-i is for QNX; on Linux isolation is a boot setting: rt-tune.sh on"; exit 2; }
   if uname -v | grep -q PREEMPT_RT; then label=linux-rt; else label=linux-std; fi

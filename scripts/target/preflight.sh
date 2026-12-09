@@ -16,6 +16,17 @@
 #                 Interrupts whose affinity write is refused (per-CPU ones
 #                 such as the local timer) are listed as info: they exist on
 #                 every core and cannot be moved.
+# QNX display stack started by the quick-start image (not needed by a controller).
+# drm-rpi5 is not in the list: it also provides /dev/vcio, which vcgencmd needs,
+# so in tuned mode it stays, confined to core 0 from boot.
+DISPLAY_STACK="screen fullscreen-winmgr io-snd"
+display_running() {   # prints the ones running; exit 0 if any
+  r=$(pidin arg 2>/dev/null | awk 'NR > 1 { n = $2; sub(".*/", "", n); print n }' | sort -u)
+  hit=""; for p in $DISPLAY_STACK; do echo "$r" | grep -qx "$p" && hit="$hit $p"; done
+  [ -n "$hit" ] && echo "$hit"; [ -n "$hit" ]
+}
+#   sh preflight.sh --display-running   exit 0 if any of DISPLAY_STACK runs
+[ "${1:-}" = --display-running ] && { display_running; exit $?; }
 pid=${1:?pid}; label=${2:?label}; SIM=${3:-}
 fails=0
 ok()   { echo "ok $1: $2"; }
@@ -79,7 +90,18 @@ QNX)
   esac
   rm=$(pidin -p $pid -F "%i" 2>/dev/null | awk '/Runmask/ { print $3; exit }')
   [ "$rm" = 0x00000008 ] && ok loop-affinity "runmask $rm (core 3)" || fail loop-affinity "runmask '$rm', expected 0x00000008"
-  info loop-mlock "mlockall returned success in control_loop (QNX has no per-process locked-memory counter we can read)" ;;
+  info loop-mlock "mlockall returned success in control_loop (QNX has no per-process locked-memory counter we can read)"
+  drm=$(pidin arg 2>/dev/null | awk '$2 ~ /(^|\/)drm-rpi5$/ { print $1; exit }')
+  drm_rm=""; [ -n "$drm" ] && drm_rm=$(pidin -p $drm -F "%i" 2>/dev/null | awk '/Runmask/ { print $3; exit }')
+  run=$(display_running)
+  case $label in
+  qnx-tuned*)
+    [ -z "$run" ] && ok display-stack "none of $DISPLAY_STACK running" || fail display-stack "running:$run"
+    [ "$drm_rm" = 0x00000001 ] && ok drm-rpi5 "pid $drm, runmask $drm_rm (core 0)" || fail drm-rpi5 "pid '$drm', runmask '$drm_rm', expected 0x00000001" ;;
+  *)
+    info display-stack "running:${run:- none}"
+    info drm-rpi5 "pid ${drm:-none}, runmask ${drm_rm:-?} (has threads at priority 140)" ;;
+  esac ;;
 esac
 [ -n "$SIM" ] && info sim "simulated GPIO: timing not meaningful"
 [ $fails = 0 ]

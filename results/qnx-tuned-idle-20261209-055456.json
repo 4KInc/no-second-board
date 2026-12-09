@@ -1,0 +1,19 @@
+{
+  "label": "qnx-tuned-idle",
+  "profile": "idle",
+  "kernel": {"sysname": "QNX", "release": "8.0.0", "version": "2026/06/05-16:21:14EDT", "machine": "RaspberryPi5", "cmdline": "", "governor": "", "cpu3_khz": ""},
+  "period_us": 2000,
+  "window": {"cycles": 150021, "missed": 0, "degraded": 2854, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 3, "p90": 3, "p99": 4, "p99_9": 6, "p99_99": 12, "max_bucket": 24, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 24, "worst_wake_pct": 1.2, "worst_finish_bound_us": 38, "worst_finish_bound_pct": 1.9},
+  "thermal": {"temp_c_start": 52.1, "temp_c_end": 45.0, "arm_mhz_start": 1500, "arm_mhz_end": 1500, "throttled_start": "0x0", "throttled_end": "0x0", "throttled_new": "0x0"},
+  "valid": true,
+  "preflight": [
+    "ok loop-policy: SCHED_FIFO priority 80",
+    "ok loop-affinity: runmask 0x00000008 (core 3)",
+    "info loop-mlock: mlockall returned success in control_loop (QNX has no per-process locked-memory counter we can read)",
+    "ok display-stack: none of screen fullscreen-winmgr io-snd running",
+    "ok drm-rpi5: pid 667675, runmask 0x00000001 (core 0)"],
+  "whole_run": {"wake_max_us": 31, "work_max_us": 14},
+  "hist_us": [[2, 5341], [3, 132507], [4, 11036], [5, 832], [6, 213], [7, 45], [8, 9], [9, 10], [10, 4], [11, 6], [12, 5], [13, 2], [14, 1], [15, 3], [16, 2], [17, 2], [18, 1], [19, 1], [24, 1]]
+}
