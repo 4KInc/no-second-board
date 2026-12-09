@@ -4,6 +4,10 @@
 #   sh slm-start.sh            start it if it is not running
 #   sh slm-start.sh --reload   stop it and everything it runs, then start it
 #                              again from sp2k-slm.xml (after changing the file)
+#   add --real                 the real joint: jointd without -f (PCA9685, ADS1115,
+#                              INA219 on /dev/i2c1). Needs jointcal's calibration
+#                              file; refuses without it. sp2k-slm.xml stays the
+#                              fake-servo config; --real starts a copy without -f.
 # The system's slm (/dev/slm-init) keeps everything else.
 set -u
 d=$(cd "$(dirname "$0")" && pwd)
@@ -12,7 +16,21 @@ our_slm()  { pidin -F "%a %A" | awk '/slm -n \/dev\/sp2k\/slm/ && !/awk/ {print 
 i2c1_pid() { pidin -F "%a %A" | awk '/i2c-dwc-rpi5 -p0x1f00074000/ && !/awk/ {print $1; exit}'; }
 gpio_pid() { pidin -F "%a %A" | awk '/rpi_gpio -u/ && !/awk/ {print $1; exit}'; }
 
-if [ "${1:-}" = --reload ]; then
+RELOAD=0; REAL=0
+for a in "$@"; do
+  case $a in --reload) RELOAD=1 ;; --real) REAL=1 ;; *) echo "usage: slm-start.sh [--reload] [--real]"; exit 2 ;; esac
+done
+CFG="$d/sp2k-slm.xml"
+if [ $REAL = 1 ]; then
+  CAL=$d/joint.cal   # JOINT_CAL_PATH_DEFAULT (include/joint_hw.h)
+  [ -s "$CAL" ] || { echo "slm-start: --real needs $CAL: run jointcal first (stack stopped)"; exit 1; }
+  CFG=/tmp/sp2k-slm-real.xml
+  awk '/<SLM:component name="jointd">/ { j = 1 } j && /<SLM:args>-f<\/SLM:args>/ { j = 0; next } /<\/SLM:component>/ { j = 0 } { print }' \
+    "$d/sp2k-slm.xml" > "$CFG"
+  grep -q '<SLM:args>-f</SLM:args>' "$CFG" && { echo "slm-start: could not remove jointd -f"; exit 1; }
+  echo "slm-start: real joint (jointd without -f, calibration $CAL)"
+fi
+if [ $RELOAD = 1 ]; then
   p=$(our_slm)
   [ -n "$p" ] && { echo "slm-start: stopping our slm (pid $p)"; kill -9 "$p"; }
   n=0; while [ -e /dev/sp2k/slm ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
@@ -25,7 +43,7 @@ p=$(gpio_pid); [ -n "$p" ] && kill -9 "$p"
 slay -f -Q watchdog loopd jointd control_loop ai_advisor 2>/dev/null
 n=0; while { [ -e /dev/i2c1 ] || [ -e /dev/gpio ]; } && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
 rm -f $SHM /tmp/sp2k-*.log
-slm -n /dev/sp2k/slm -R 120/min -V "$d/sp2k-slm.xml" </dev/null >/tmp/sp2k-slm.log 2>&1 &
+slm -n /dev/sp2k/slm -R 120/min -V "$CFG" </dev/null >/tmp/sp2k-slm.log 2>&1 &
 n=0; while [ ! -e /dev/shmem/sp2k_samples ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
 sleep 1
 slmctl -n /dev/sp2k/slm "listall -v"
