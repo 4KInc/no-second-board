@@ -1,0 +1,28 @@
+{
+  "label": "linux-rt-tuned-load",
+  "profile": "load",
+  "kernel": {"sysname": "Linux", "release": "6.18.66-v8-16k-rt+", "version": "#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026", "machine": "aarch64", "cmdline": "reboot=w coherent_pool=1M 8250.nr_uarts=1 pci=pcie_bus_safe cgroup_disable=memory numa_policy=interleave nvme.max_host_mem_size_mb=32 numa=fake=8 system_heap.max_order=0 iommu_dma_numa_policy=interleave smsc95xx.macaddr=<redacted> vc_mem.mem_base=0x3fc00000 vc_mem.mem_size=0x40000000 console=ttyAMA10,115200 console=tty1 root=<redacted> rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles ds=nocloud;i=rpi-imager-1796686827859 cfg80211.ieee80211_regdom=US isolcpus=managed_irq,domain,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0-2", "governor": "performance", "cpu3_khz": "1500000"},
+  "period_us": 2000,
+  "window": {"cycles": 150043, "missed": 0, "degraded": 100, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 33, "p90": 38, "p99": 44, "p99_9": 57, "p99_99": 64, "max_bucket": 87, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 87, "worst_wake_pct": 4.3, "worst_finish_bound_us": 141, "worst_finish_bound_pct": 7.0},
+  "thermal": {"temp_c_start": 42.2, "temp_c_end": 52.7, "arm_mhz_start": 1500, "arm_mhz_end": 1500, "throttled_start": "0x0", "throttled_end": "0x0", "throttled_new": "0x0"},
+  "valid": true,
+  "preflight": [
+    "ok loop-policy: SCHED_FIFO priority 80",
+    "ok loop-affinity: core 3",
+    "ok loop-mlock: VmLck 2432 kB",
+    "ok cmdline: nohz_full=3",
+    "ok cmdline: rcu_nocbs=3",
+    "ok cmdline: irqaffinity=0-2",
+    "ok cmdline: isolcpus=managed_irq,domain,3",
+    "ok kernel-isolated: 3",
+    "ok kernel-nohz_full: 3",
+    "ok irq-affinity: every movable IRQ off core 3 (0 moved now)",
+    "info irq-unmovable: write refused, left as is: IRQ 36",
+    "info irq-effective: IRQs whose effective target is core 3: 36",
+    "info firmware: bootloader/firmware 2026/05/26 16:01:25 (vcgencmd version)"],
+  "cpu3_irqs": 150084,
+  "whole_run": {"wake_max_us": 87, "work_max_us": 54},
+  "hist_us": [[3, 28], [4, 9], [5, 1], [6, 1], [8, 1], [13, 3], [14, 3], [15, 3], [16, 3], [17, 7], [18, 15], [19, 17], [20, 50], [21, 119], [22, 234], [23, 494], [24, 993], [25, 1814], [26, 3105], [27, 4944], [28, 7263], [29, 10250], [30, 13021], [31, 15473], [32, 16728], [33, 16914], [34, 14720], [35, 12406], [36, 9341], [37, 6853], [38, 4739], [39, 3219], [40, 2094], [41, 1483], [42, 1032], [43, 717], [44, 484], [45, 306], [46, 230], [47, 166], [48, 139], [49, 93], [50, 80], [51, 66], [52, 43], [53, 59], [54, 43], [55, 44], [56, 38], [57, 29], [58, 20], [59, 23], [60, 17], [61, 20], [62, 12], [63, 10], [64, 9], [65, 4], [66, 3], [67, 2], [68, 4], [70, 1], [87, 1]]
+}
