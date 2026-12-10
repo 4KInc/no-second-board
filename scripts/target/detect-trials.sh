@@ -26,7 +26,12 @@ trials=${1:-10}; rounds=${2:-2}
 [ -e /dev/sp2k/slm ] || { echo "detect-trials: our slm is not running (sh slm-start.sh [--real])"; exit 1; }
 "$d"/loopctl status >/dev/null 2>&1 || { echo "detect-trials: loopd not answering"; exit 1; }
 slmctl -n /dev/sp2k/slm "listall" 2>/dev/null | grep -q ai_advisor || { echo "detect-trials: ai_advisor is not in our slm"; exit 1; }
-servo=real; pidin arg 2>/dev/null | grep -q 'jointd -f' && servo=fake
+# jointd's own process line (a plain grep for "jointd -f" also matches the grep itself)
+servo=real
+case $(uname -s) in
+QNX) pidin arg 2>/dev/null | awk '$2 ~ /(^|\/)jointd$/ && $3 == "-f" { f = 1 } END { exit !f }' && servo=fake ;;
+*)   pgrep -a -x jointd | awk '$3 == "-f" { f = 1 } END { exit !f }' && servo=fake ;;
+esac
 case $(uname -s) in
 QNX) pin() { on -C 0 "$@"; } ;;
 *)   pin() { taskset -c 0 "$@"; } ;;

@@ -2,6 +2,7 @@
 # The advisor end to end on the fake servo (as root; our slm running the stack
 # with jointd -f; groups from advise-groups.sh):
 #   sh advisor-demo.sh [--recal]
+# With the real joint (slm-start.sh --real) it only calibrates.
 # 1. installs ai_advisor and runs it as uid 5210 (calibrating first, with
 #    advisor-calibrate.sh, if there is no saved calibration or --recal);
 # 2. scenarios, each with a fake-servo fault from fault_injector:
@@ -54,6 +55,13 @@ else
 fi
 grep -q '"calibrated"' $LOG || { say "advisor did not calibrate:"; cat $LOG >> "$out"; exit 1; }
 say "   $(grep '"calibrated"' $LOG)"
+
+# The scenarios below are fake-servo faults; on the real joint they would do nothing
+# (jointd ignores them), so with the real joint this script only calibrates.
+case $(uname -s) in
+QNX) pidin arg 2>/dev/null | awk '$2 ~ /(^|\/)jointd$/ && $3 == "-f" { f = 1 } END { exit !f }' ;;
+*)   pgrep -a -x jointd | awk '$3 == "-f" { f = 1 } END { exit !f }' ;;
+esac || { say "== real joint: calibrated only (the scenarios need jointd -f)"; exit 0; }
 
 scenario() { say "== $1"; say "   t_ns_start $(fault none)"; }
 
