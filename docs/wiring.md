@@ -21,18 +21,18 @@ the 40-pin header's.
 
 Only pins 1-16 are used; 17-40 are empty. The 5 V pins (2 and 4) are never used: the servo has its own supply.
 
-```
-                                    Pi 5 header, pins 1-16
-                                   odd (inner)    even (edge)
-  3.3 V  -> breadboard + strip   [ 1] 3V3         5V  [ 2]   unused
-  SDA    -> breadboard row 5     [ 3] GPIO2       5V  [ 4]   unused
-  SCL    -> breadboard row 8     [ 5] GPIO3      GND  [ 6]   -> breadboard - strip
-                                 [ 7] GPIO4   GPIO14  [ 8]
-  GND    -> analyzer GND         [ 9] GND     GPIO15  [10]
-  OE     -> breadboard row 11    [11] GPIO17  GPIO18  [12]
-  fault marker -> analyzer CH2   [13] GPIO27     GND  [14]
-  loop timing  -> analyzer CH1   [15] GPIO22  GPIO23  [16]
-```
+| Use | Name | Pin | Pin | Name | Use |
+|---:|---|:---:|:---:|---|---|
+| 🟧 3.3 V → breadboard + strip | 3V3 | **1** | 2 | 5V | unused |
+| 🟦 I2C SDA → row 5 | GPIO2 | **3** | 4 | 5V | unused |
+| 🟦 I2C SCL → row 8 | GPIO3 | **5** | **6** | GND | ⬛ breadboard - strip |
+| | GPIO4 | 7 | 8 | GPIO14 | |
+| ⬛ analyzer GND | GND | **9** | 10 | GPIO15 | |
+| 🟥 PCA9685 OE → row 11 | GPIO17 | **11** | 12 | GPIO18 | |
+| 🟪 fault marker → analyzer CH2 | GPIO27 | **13** | 14 | GND | |
+| 🟪 loop timing → analyzer CH1 | GPIO22 | **15** | 16 | GPIO23 | |
+
+🟧 power · 🟦 I2C · 🟥 output cut (OE) · 🟪 analyzer only · ⬛ ground. Odd pins are the header's inner row.
 
 | Signal | GPIO | Pin | Goes to | Analyzer |
 |---|---|---|---|---|
@@ -48,35 +48,100 @@ Only pins 1-16 are used; 17-40 are empty. The 5 V pins (2 and 4) are never used:
 
 ## Signal diagram
 
-```
- Pi 5                                breakouts (logic VCC = 3.3 V from pin 1)
- pin 3 SDA ──row 5──┬── ADS1115  (0x48, ADDR to GND)
- pin 5 SCL ──row 8──┼── PCA9685  (0x40, plus 0x70 all-call)
-                    └── INA219   (0x41, A0 pads bridged)
+```mermaid
+flowchart LR
+  subgraph PI["Raspberry Pi 5"]
+    P1["pin 1 · 3.3 V"]
+    P3["pin 3 · GPIO2 SDA"]
+    P5["pin 5 · GPIO3 SCL"]
+    P6["pin 6 · GND"]
+    P11["pin 11 · GPIO17 OE"]
+    P15["pin 15 · GPIO22 loop timing"]
+    P13["pin 13 · GPIO27 fault marker"]
+    P9["pin 9 · GND"]
+  end
 
- pin 11 GPIO17 ──row 11──┬── PCA9685 OE   (low = outputs on)
-                         ├── 10 kΩ ── 3.3 V  (Pi off, rebooting or not driving it: OE high = outputs off)
-                         └── analyzer CH3
+  subgraph BUS["I2C bus · breadboard rows 5 (SDA) and 8 (SCL)"]
+    ADS["ADS1115<br/>0x48 · ADDR to GND"]
+    PCA["PCA9685<br/>0x40 · 0x70 all-call"]
+    INA["INA219<br/>0x41 · A0 pads bridged"]
+  end
 
- pin 15 GPIO22 ── analyzer CH1   (loop timing)
- pin 13 GPIO27 ── analyzer CH2   (fault marker)
- pin 9  GND    ── analyzer GND
+  R11(("row 11"))
+  PU["10 kΩ pull-up to 3.3 V<br/>Pi off or not driving:<br/>OE high = outputs off"]
+
+  subgraph LA["Logic analyzer · fx2lafw"]
+    CH1["CH1 · D0"]
+    CH2["CH2 · D1"]
+    CH3["CH3 · D2"]
+    CH4["CH4 · D3"]
+    LG["GND"]
+  end
+
+  P3 -->|SDA| BUS
+  P5 -->|SCL| BUS
+  P1 -.->|"+ strip · logic VCC"| BUS
+  P6 -.->|"- strip"| BUS
+  P11 --> R11
+  PU --- R11
+  R11 -->|"OE · low = outputs on"| PCA
+  R11 --> CH3
+  PCA -->|"channel 0 PWM · row 26"| CH4
+  P15 --> CH1
+  P13 --> CH2
+  P9 --- LG
+
+  classDef pi fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+  classDef i2c fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+  classDef cut fill:#ffebee,stroke:#c62828,color:#b71c1c
+  classDef la fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
+  classDef gnd fill:#eceff1,stroke:#455a64,color:#263238
+  class P1,P3,P5,P11,P13,P15 pi
+  class P6,P9,LG gnd
+  class ADS,PCA,INA i2c
+  class R11,PU cut
+  class CH1,CH2,CH3,CH4 la
 ```
 
 ## Servo power and feedback
 
-```
- 5 V 3 A adapter ──barrel──> jack adapter
-   (+) ──yellow──> INA219 VIN+ ══shunt══ VIN- ──blue──> PCA9685 V+  (green screw terminal, top)
-   (-) ──grey──────────────────────────────────────────> PCA9685 GND (green screw terminal, bottom)
+```mermaid
+flowchart LR
+  AD["5 V 3 A adapter<br/>centre positive"] -->|barrel| JK["jack adapter"]
+  JK -->|"+ · yellow"| VP1["INA219 VIN+"]
+  VP1 ==>|"shunt · current measured"| VM["INA219 VIN-"]
+  VM -->|blue| PV["PCA9685 V+<br/>green terminal, top"]
+  JK -->|"- · grey"| PG["PCA9685 GND<br/>green terminal, bottom"]
 
- PCA9685 channel 0 ─┬─ GND ──row 20── servo brown
-                    ├─ V+  ──row 23── servo red
-                    └─ PWM ──row 26── servo orange ──── analyzer CH4
+  subgraph CH0["PCA9685 channel 0"]
+    C0V["V+"]
+    C0G["GND"]
+    C0P["PWM"]
+  end
+  PV --> C0V
+  PG --> C0G
 
- servo white (pot wiper) ──row 14── 10 kΩ ──row 17── 10 kΩ ── GND (- strip)
-                                              │
-                                              └──> ADS1115 A0   (A0 reads wiper / 2)
+  SV(["Servo"])
+  C0V -->|"row 23 · red"| SV
+  C0G -->|"row 20 · brown"| SV
+  C0P -->|"row 26 · orange"| SV
+  C0P --> LA4["analyzer CH4"]
+
+  SV -->|"white · pot wiper · row 14"| R1["10 kΩ"]
+  R1 --> MID(("row 17<br/>wiper / 2"))
+  MID --> R2["10 kΩ"] --> GND["GND · - strip"]
+  MID --> A0["ADS1115 A0<br/>±4.096 V range"]
+
+  classDef pwr fill:#fff3e0,stroke:#e65100,color:#bf360c
+  classDef gnd fill:#eceff1,stroke:#455a64,color:#263238
+  classDef sens fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+  classDef servo fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+  classDef la fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
+  class AD,JK,PV,C0V pwr
+  class PG,C0G,GND gnd
+  class VP1,VM,A0,R1,R2,MID sens
+  class SV,C0P servo
+  class LA4 la
 ```
 
 - The INA219 is in series with the supply's + line, so it measures all of the servo's current.
@@ -90,17 +155,16 @@ Only pins 1-16 are used; 17-40 are empty. The 5 V pins (2 and 4) are never used:
 Left-edge strips: + (red line) = 3.3 V from pin 1; - (blue line) = GND from pin 6. All wires are in columns a-d.
 Rows 6-7, 9-10, 12-13 and 15-16 are left empty as gaps.
 
-```
-         |  a                b               c                  d
- row  5  |  Pi pin 3 (SDA)   ADS1115 SDA     PCA9685 SDA        INA219 SDA
- row  8  |  Pi pin 5 (SCL)   ADS1115 SCL     PCA9685 SCL        INA219 SCL
- row 11  |  Pi pin 11 (OE)   PCA9685 OE      10 kΩ to + strip   analyzer CH3
- row 14  |  servo white      .               10 kΩ to row 17    .
- row 17  |  .                ADS1115 A0      10 kΩ from row 14  10 kΩ to - strip
- row 20  |  PCA ch 0 GND     servo brown     .                  .
- row 23  |  PCA ch 0 V+      servo red       .                  .
- row 26  |  PCA ch 0 PWM     servo orange    analyzer CH4       .
-```
+| Row | Signal | a | b | c | d |
+|---:|---|---|---|---|---|
+| 5 | 🟦 SDA | Pi pin 3 | ADS1115 SDA | PCA9685 SDA | INA219 SDA |
+| 8 | 🟦 SCL | Pi pin 5 | ADS1115 SCL | PCA9685 SCL | INA219 SCL |
+| 11 | 🟥 OE | Pi pin 11 | PCA9685 OE | 10 kΩ to + strip | analyzer CH3 |
+| 14 | 🟩 feedback | servo white | | 10 kΩ to row 17 | |
+| 17 | 🟩 feedback / 2 | | ADS1115 A0 | 10 kΩ from row 14 | 10 kΩ to - strip |
+| 20 | ⬛ servo GND | PCA9685 ch 0 GND | servo brown | | |
+| 23 | 🟧 servo V+ | PCA9685 ch 0 V+ | servo red | | |
+| 26 | 🟪 servo PWM | PCA9685 ch 0 PWM | servo orange | analyzer CH4 | |
 
 | Strip | What is plugged in |
 |---|---|
