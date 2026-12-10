@@ -188,4 +188,4 @@ The same campaign (80 faults, `results/faults-qnx-fake-20261207-190015.json`) re
 - The analyzer's clock runs -6.3 ppm against the Pi's; after a straight-line fit every marker edge lies within 7 us of the time the Pi recorded for that fault.
 - These are times to the OE pin, the signal that switches the PCA9685's outputs off. The PCA9685 is now on the bus; the servo pulse itself is recorded with the real joint.
 
-The exact configuration behind every result (kernels, clocks, priorities, the advisor's sandbox, which run used which settings) is in [`docs/configuration.md`](docs/configuration.md).
+The exact configuration behind every result (kernels, clocks, priorities, the advisor's sandbox, which run used which settings) is in [`docs/configuration.md`](docs/configuration.md). The bench wiring, pin by pin with diagrams (header, breadboard, servo power, analyzer channels, I2C addresses), is in [`docs/wiring.md`](docs/wiring.md).
