@@ -32,7 +32,7 @@ Only pins 1-16 are used; 17-40 are empty. The 5 V pins (2 and 4) are never used:
 | 🟪 fault marker → analyzer CH2 | GPIO27 | **13** | 14 | GND | |
 | 🟪 loop timing → analyzer CH1 | GPIO22 | **15** | 16 | GPIO23 | |
 
-🟧 power · 🟦 I2C · 🟥 output cut (OE) · 🟪 analyzer only · ⬛ ground. Odd pins are the header's inner row.
+🟧 power · 🟦 I2C · 🟥 output cut (OE) · 🟪 analyzer only · 🟩 servo feedback · ⬛ ground. Odd pins are the header's inner row.
 
 | Signal | GPIO | Pin | Goes to | Analyzer |
 |---|---|---|---|---|
