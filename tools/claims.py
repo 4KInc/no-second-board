@@ -352,10 +352,15 @@ gen0 = next(b for b in load(BENCH) if not b["n_prompt"] and b["n_depth"] == 0)
 claim("README.md", "llama.cpp generation rate", BENCH, f"at {gen0['avg_ts']:.2f} tokens per second of generation")
 
 # --- README: same firmware (2026-05-26), same clock (arm_freq=1500), Dec 9
-SF = {"qnx idle": "qnx-idle-20261209-062325.json", "qnx-tuned idle": "qnx-tuned-idle-20261209-055456.json",
-      "linux-rt-tuned idle": "linux-rt-tuned-idle-20261209-011212.json",
-      "qnx load": "qnx-load-20261209-061811.json", "qnx-tuned load": "qnx-tuned-load-20261209-054936.json",
-      "linux-rt-tuned load": "linux-rt-tuned-load-20261209-010700.json"}
+# The four tuned rows ran with the loop's bounded sample read (commit 7aecea6); the two stock QNX rows
+# before it. The change comes after the wake-up is measured, so the wake-up columns compare.
+SF = {"qnx idle": "qnx-idle-20261209-062325.json", "qnx-tuned idle": "qnx-tuned-idle-20261209-153646.json",
+      "linux-rt-tuned idle": "linux-rt-tuned-idle-20261209-161638.json",
+      "qnx load": "qnx-load-20261209-061811.json", "qnx-tuned load": "qnx-tuned-load-20261209-153137.json",
+      "linux-rt-tuned load": "linux-rt-tuned-load-20261209-161130.json"}
+# The same four tuned windows before the fix, for the degraded-cycle comparison.
+SF_PRE = {"qnx-tuned load": "qnx-tuned-load-20261209-054936.json", "qnx-tuned idle": "qnx-tuned-idle-20261209-055456.json",
+          "linux-rt-tuned load": "linux-rt-tuned-load-20261209-010700.json", "linux-rt-tuned idle": "linux-rt-tuned-idle-20261209-011212.json"}
 for lab, f in SF.items():
     mode, p = lab.split()
     claim("README.md", f"same firmware: {lab}", f, timing_row(f"`{mode}` {p}", LOADS[p], f))
@@ -373,8 +378,15 @@ claim("README.md", "same firmware: qnx-tuned checked by preflight", [SF["qnx-tun
       "checked before each `qnx-tuned` window" if sum(p.startswith("ok ") for p in q_disp) == 4 else "(not checked)")
 claim("README.md", "glance: same-firmware comparison", [SF["linux-rt-tuned load"], SF["qnx-tuned load"], SF["linux-rt-tuned idle"], SF["qnx-tuned idle"]],
       f"tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load ({W('linux-rt-tuned load', 'max_bucket')} us against "
-      f"QNX's {W('qnx-tuned load', 'max_bucket')} us); at idle the two are close (p99 {W('qnx-tuned idle', 'p99')} us on QNX, "
-      f"{W('linux-rt-tuned idle', 'p99')} us on Linux; worst {W('qnx-tuned idle', 'max_bucket')} and {W('linux-rt-tuned idle', 'max_bucket')} us)")
+      f"QNX's {W('qnx-tuned load', 'max_bucket')} us) and at idle (worst {W('linux-rt-tuned idle', 'max_bucket')} against "
+      f"{W('qnx-tuned idle', 'max_bucket')} us); idle p99 is close ({W('qnx-tuned idle', 'p99')} us on QNX, {W('linux-rt-tuned idle', 'p99')} us on Linux)")
+claim("README.md", "same firmware: idle", [SF["qnx-tuned idle"], SF["linux-rt-tuned idle"]],
+      f"At idle QNX has the lower p99 ({W('qnx-tuned idle', 'p99')} against {W('linux-rt-tuned idle', 'p99')} us), "
+      f"Linux the lower worst case ({W('linux-rt-tuned idle', 'max_bucket')} against {W('qnx-tuned idle', 'max_bucket')} us)")
+pre = {k: load(f) for k, f in SF_PRE.items()}
+claim("README.md", "bounded read: degraded before and after", list(SF_PRE.values()) + [SF[k] for k in SF_PRE],
+      "; ".join(f"`{k.split()[0]}` {k.split()[1]} {pre[k]['window']['degraded']:,} -> {sf[k]['window']['degraded']:,}" for k in SF_PRE)
+      if all(sf[k]["window"]["missed"] == 0 for k in SF_PRE) else "(missed)")
 claim("README.md", "same firmware: display stack off core 3", [SF["qnx load"], SF["qnx-tuned load"], SF["qnx idle"], SF["qnx-tuned idle"]],
       f"cut QNX's worst wake-up under full load from {W('qnx load', 'max_bucket')} to {W('qnx-tuned load', 'max_bucket')} us, "
       f"and its idle p99 from {W('qnx idle', 'p99')} to {W('qnx-tuned idle', 'p99')} us")
@@ -409,6 +421,11 @@ claim("README.md", "degraded cycles: cause", SP,
       f"{spj['fail_wait_max_us']:.2f} us (mean {spj['fail_wait_mean_us']:.2f} us), and in {fs['<5']:,} of them the sample it then "
       f"published was stamped within 5 us of the probe's wake-up. No sample was ever older than the 4 ms limit"
       if spj["fail_gaveup"] == 0 and spj["old"] == 0 and spj["ahead_after"] == 0 and spj["reads"] == 150000 else "(changed)")
+SPL = "staleprobe-linux-20261209-163215.txt"
+spl = json.loads(next(l for l in open(R + SPL).read().splitlines() if l.startswith("{")))
+claim("README.md", "degraded cycles: Linux probe", SPL,
+      f"the same probe on tuned Linux caught the writer mid-write {spl['read_fail']} times in {spl['reads']:,} reads "
+      f"(each over within {spl['fail_wait_max_us']:.2f} us)" if spl["fail_gaveup"] == 0 else "(changed)")
 claim("README.md", "degraded cycles: 1 ms tick", SP,
       "woken by the same 1 ms clock tick" if any("nsec_inc:000f4240" in l for l in sp_lines) else "(tick)")
 

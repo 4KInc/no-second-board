@@ -10,7 +10,7 @@ QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not ce
 > - **Outputs cut in exactly the 20 faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's time to safe within 2 us.
 > - **A real language model generating text beside the loop: 0 missed** in three 300 s windows.
 > - **The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get, which QNX caps at the AI's own (FIFO 20); 15 of its 17 probe attempts refused, the other 2 (its own priority, and moving onto core 3) allowed by design.
-> - **Honest comparison**, same board, bootloader and clock: tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (87 us against QNX's 183 us); at idle the two are close (p99 4 us on QNX, 10 us on Linux; worst 24 and 20 us). What Linux cannot do is run the I2C bus driver as a process you can crash and restart.
+> - **Honest comparison**, same board, bootloader and clock: tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (83 us against QNX's 177 us) and at idle (worst 8 against 27 us); idle p99 is close (4 us on QNX, 5 us on Linux). What Linux cannot do is run the I2C bus driver as a process you can crash and restart.
 
 ## The problem
 
@@ -69,17 +69,17 @@ A kernel trace of QNX under full load first showed what was delaying its loop ([
 | Run | Background load | Missed | p50 | p99 | p99.9 | Max | Worst / period |
 |---|---|---:|---:|---:|---:|---:|---:|
 | `qnx` idle | none | 0 | 4 us | 12 us | 13 us | 53 us | 2.6% |
-| `qnx-tuned` idle | none | 0 | 3 us | 4 us | 6 us | 24 us | 1.2% |
-| `linux-rt-tuned` idle | none | 0 | 4 us | 10 us | 14 us | 20 us | 1.0% |
+| `qnx-tuned` idle | none | 0 | 3 us | 4 us | 6 us | 27 us | 1.4% |
+| `linux-rt-tuned` idle | none | 0 | 3 us | 5 us | 5 us | 8 us | 0.4% |
 | `qnx` load | memory + disk | 0 | 72 us | 151 us | 193 us | 278 us | 13.9% |
-| `qnx-tuned` load | memory + disk | 0 | 66 us | 112 us | 140 us | 183 us | 9.2% |
-| `linux-rt-tuned` load | memory + disk | 0 | 33 us | 44 us | 57 us | 87 us | 4.3% |
+| `qnx-tuned` load | memory + disk | 0 | 66 us | 112 us | 140 us | 177 us | 8.8% |
+| `linux-rt-tuned` load | memory + disk | 0 | 33 us | 43 us | 56 us | 83 us | 4.2% |
 
-- 300 s windows; 0 missed in all six, 1500 MHz at the start and end of every window, no throttling. The Linux files record bootloader 2026/05/26 in their preflight report.
-- Keeping the display stack off the loop's core cut QNX's worst wake-up under full load from 278 to 183 us, and its idle p99 from 12 to 4 us.
-- At idle the two kernels are close: QNX has the lower p99 (4 against 10 us), Linux the lower worst case (20 against 24 us).
-- Under full load tuned Linux is clearly ahead: median 33 against 66 us, p99 44 against 112 us, worst 87 against 183 us. That survives a fair setup.
-- The bootloader barely moved Linux under load: tuned Linux's worst under full load is 87 us (76 us on the older bootloader); its idle worst rose from 6 to 20 us.
+- 300 s windows; 0 missed in all six, 1500 MHz at the start and end of every window, no throttling. The Linux files record bootloader 2026/05/26 in their preflight report. The four tuned rows were run again after the loop's sample read was fixed (below, under degraded cycles); the two stock `qnx` rows ran before it. The fix comes after the wake-up is measured, so the wake-up columns still compare.
+- Keeping the display stack off the loop's core cut QNX's worst wake-up under full load from 278 to 177 us, and its idle p99 from 12 to 4 us.
+- At idle QNX has the lower p99 (4 against 5 us), Linux the lower worst case (8 against 27 us).
+- Under full load tuned Linux is clearly ahead: median 33 against 66 us, p99 43 against 112 us, worst 83 against 177 us. That survives a fair setup.
+- The bootloader barely moved Linux under load: tuned Linux's worst under full load is 83 us (76 us on the older bootloader); its idle worst rose from 6 to 8 us.
 - The QNX and Linux tables below keep the earlier runs, each on one bootloader; the 8-hour soaks and the fault campaign are from those.
 
 ### Results so far: QNX 8.0
@@ -175,7 +175,7 @@ Files: [`containment-qnx-20261209-064314.json`](results/containment-qnx-20261209
 - The loop missed no deadline in any of the 70 faults it survived. Killing the loop itself is caught by the watchdog, which cut the outputs within 7.1 ms every time.
 - A frozen joint driver means the loop stops getting fresh samples; it asks for safe outputs after about 53 ms, every time. A crash of the joint driver is restarted (about 3 ms) before the samples go stale, so the outputs stay on.
 - I2C bus driver, BSP GPIO resource manager and AI advisor faults do not reach the loop: no deadline missed, outputs stay on. With the fake servo the joint driver does not use the I2C bus, so the I2C rows show isolation and restart, not how the joint recovers; the campaign is repeated on the real joint.
-- "Degraded" cycles (on time, but the newest sample slightly old) occur at about 3% of cycles with no fault at all (4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`); across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a single fault saw up to 22. The same code on Linux sees far fewer: 12,238 of 14,400,004 cycles (0.08%) in the tuned 8-hour soak, against 262,554 of 14,400,094 (1.8%) in QNX's. The cause, measured by a read-only probe that reads the sample the way the loop does, beside it on core 2 ([`src/staleprobe.c`](src/staleprobe.c), [`results/staleprobe-qnx-20261209-080747.txt`](results/staleprobe-qnx-20261209-080747.txt)): on QNX the loop and the joint driver are woken by the same 1 ms clock tick, so the loop often reads the sample while the driver is writing it, and its 4 immediate retries are over before the write is. In 300 s the probe's read failed 8,402 times, every time with the writer mid-write: it finished within 4.44 us (mean 0.16 us), and in 8,401 of them the sample it then published was stamped within 5 us of the probe's wake-up. No sample was ever older than the 4 ms limit. So it is the timing of two wake-ups, not old data and not the loop's logic; a read that retries for a few microseconds would remove it, a change to the loop we have not made. Degraded cycles are on time: the loop holds its last command and only asks for safe outputs after 25 in a row (50 ms).
+- "Degraded" cycles (on time, but the newest sample slightly old) occur at about 3% of cycles with no fault at all (4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`); across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a single fault saw up to 22. The same code on Linux sees far fewer: 12,238 of 14,400,004 cycles (0.08%) in the tuned 8-hour soak, against 262,554 of 14,400,094 (1.8%) in QNX's. The cause, measured by a read-only probe that reads the sample the way the loop does, beside it on core 2 ([`src/staleprobe.c`](src/staleprobe.c), [`results/staleprobe-qnx-20261209-080747.txt`](results/staleprobe-qnx-20261209-080747.txt)): on QNX the loop and the joint driver are woken by the same 1 ms clock tick, so the loop often reads the sample while the driver is writing it, and its 4 immediate retries are over before the write is. In 300 s the probe's read failed 8,402 times, every time with the writer mid-write: it finished within 4.44 us (mean 0.16 us), and in 8,401 of them the sample it then published was stamped within 5 us of the probe's wake-up. No sample was ever older than the 4 ms limit. So it is the timing of two wake-ups, not old data and not the loop's logic; the same probe on tuned Linux caught the writer mid-write 11 times in 150,000 reads (each over within 0.06 us). **Fixed on Dec 9** ([`src/ul_shm.c`](src/ul_shm.c), [`tests/test_sample_read.c`](tests/test_sample_read.c)): after its 4 immediate retries the loop keeps retrying for up to 10 us (over twice the longest write the probe saw), and judges the sample's age against the clock read after it. Degraded cycles in the same 300 s windows, before -> after: `qnx-tuned` load 5,891 -> 0; `qnx-tuned` idle 2,854 -> 0; `linux-rt-tuned` load 100 -> 0; `linux-rt-tuned` idle 14 -> 0, with 0 missed in all four. The counts above, the soaks and the fault campaign ran before the fix. Degraded cycles are on time: the loop holds its last command and only asks for safe outputs after 25 in a row (50 ms).
 - Times are software timestamps on `CLOCK_MONOTONIC`, polled every 1 ms; "time to safe" is the watchdog's own trip timestamp minus the fault's. They are checked from outside the OS below.
 
 ### Seen from outside the OS
