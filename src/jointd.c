@@ -128,6 +128,12 @@ int main(int argc, char **argv)
         sigaction(SIGUSR1, &sa, NULL);
         sa.sa_handler = on_usr2;
         sigaction(SIGUSR2, &sa, NULL);
+    } else {
+        /* Real joint: a fake-servo fault (fault_injector fake) means nothing here.
+         * Ignored, so a stray one cannot kill jointd (SIGUSR1/2 terminate by default). */
+        sa.sa_handler = SIG_IGN;
+        sigaction(SIGUSR1, &sa, NULL);
+        sigaction(SIGUSR2, &sa, NULL);
     }
 
     struct ul_samples_shm *smp = ul_shm_create(UL_SHM_SAMPLES, sizeof(*smp), NULL);
