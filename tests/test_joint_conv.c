@@ -66,6 +66,7 @@ int main(void)
     EXPECT_EQ(ads1115_config(0), 0x42E3);
     EXPECT_EQ(ads1115_config(1), 0x52E3);
     EXPECT_EQ(ads1115_config(3), 0x72E3);
+    EXPECT_EQ(ads1115_config(ADS_DIFF_01), 0x02E3); /* AIN0 - AIN1 */
 
     if (fails) {
         fprintf(stderr, "test_joint_conv: %d failure(s)\n", fails);

@@ -144,8 +144,8 @@ int main(int argc, char **argv)
 
     struct joint_cal cal = { raw[0], deg[0] * 1000, raw[1], deg[1] * 1000 };
     if (!joint_cal_valid(&cal)) {
-        fprintf(stderr, "jointcal: readings too close (%d vs %d): is the pot wire on AIN%u?\n", raw[0], raw[1],
-                cfg.ads_ch);
+        fprintf(stderr, "jointcal: readings too close (%d vs %d): is the pot wire on %s?\n", raw[0], raw[1],
+                ads1115_input_name(cfg.ads_ch));
         return 1;
     }
     if (joint_cal_save(cfg.cal_path, &cal) != 0) {

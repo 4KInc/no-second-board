@@ -165,9 +165,9 @@ int main(int argc, char **argv)
         printf("jointd: %s, fake servo, %llu ns sample period, SCHED_FIFO %d\n", OS_NAME,
                (unsigned long long)SAMPLE_PERIOD_NS, prio);
     else
-        printf("jointd: %s PCA9685 0x%02x ch%u, ADS1115 0x%02x AIN%u, INA219 0x%02x, %llu ns period, SCHED_FIFO %d, "
+        printf("jointd: %s PCA9685 0x%02x ch%u, ADS1115 0x%02x %s, INA219 0x%02x, %llu ns period, SCHED_FIFO %d, "
                "hang guard %llu ms\n",
-               hwcfg.bus, hwcfg.pca_addr, hwcfg.servo_ch, hwcfg.ads_addr, hwcfg.ads_ch, hwcfg.ina_addr,
+               hwcfg.bus, hwcfg.pca_addr, hwcfg.servo_ch, hwcfg.ads_addr, ads1115_input_name(hwcfg.ads_ch), hwcfg.ina_addr,
                (unsigned long long)SAMPLE_PERIOD_NS, prio, (unsigned long long)(hwcfg.hang_ns / 1000000ull));
     fflush(stdout);
 

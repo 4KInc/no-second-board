@@ -33,7 +33,7 @@ void joint_hw_cfg_default(struct joint_hw_cfg *c)
     c->ads_addr = 0x48;
     c->ina_addr = 0x41;
     c->servo_ch = 0;
-    c->ads_ch = 0;
+    c->ads_ch = ADS_DIFF_01;
     c->us_min = 600;
     c->us_max = 2400;
     c->pca_osc_hz = 25000000;
@@ -66,7 +66,11 @@ bool joint_hw_cfg_option(struct joint_hw_cfg *c, int opt, const char *arg)
     case 'A': if (!parse_u(arg, 0x77, &v) || v < 0x03) return false; c->ads_addr = (unsigned)v; return true;
     case 'I': if (!parse_u(arg, 0x77, &v) || (v && v < 0x03)) return false; c->ina_addr = (unsigned)v; return true;
     case 's': if (!parse_u(arg, 15, &v)) return false; c->servo_ch = (unsigned)v; return true;
-    case 'a': if (!parse_u(arg, 3, &v)) return false; c->ads_ch = (unsigned)v; return true;
+    case 'a':
+        if (strcmp(arg, "01") == 0) { c->ads_ch = ADS_DIFF_01; return true; }
+        if (!parse_u(arg, 3, &v)) return false;
+        c->ads_ch = (unsigned)v;
+        return true;
     case 'O': if (!parse_u(arg, 50000000, &v) || v < 1000000) return false; c->pca_osc_hz = (uint32_t)v; return true;
     case 'R': if (!parse_u(arg, 100000, &v) || v == 0) return false; c->shunt_mohm = (uint32_t)v; return true;
     case 'g': if (!parse_u(arg, 10000, &v)) return false; c->hang_ns = (uint64_t)v * 1000000ull; return true;

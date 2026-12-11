@@ -32,7 +32,7 @@ struct joint_hw_cfg {
     unsigned ads_addr;        /* -A  0x48 */
     unsigned ina_addr;        /* -I  0x41, 0 = none */
     unsigned servo_ch;        /* -s  PCA9685 channel 0 */
-    unsigned ads_ch;          /* -a  ADS1115 AIN0 */
+    unsigned ads_ch;          /* -a  ADS1115 input: AIN0 - AIN1 (ADS_DIFF_01) */
     uint32_t us_min, us_max;  /* -u  600,2400: pulse at 0 and 180 degrees */
     uint32_t pca_osc_hz;      /* -O  25000000 (trim from the analyzer) */
     uint32_t pwm_hz;          /* 50 */
@@ -63,7 +63,7 @@ bool joint_hw_cfg_option(struct joint_hw_cfg *c, int opt, const char *arg);
 #define JOINT_HW_USAGE                                                                            \
     "  -b bus      I2C device (default " OS_I2C_DEFAULT_BUS ")\n"                                              \
     "  -P/-A/-I    PCA9685 / ADS1115 / INA219 address (0x40 / 0x48 / 0x41; -I 0 = no INA219)\n"   \
-    "  -s ch       PCA9685 servo channel (0)    -a ch  ADS1115 input AIN0..3 (0)\n"                \
+    "  -s ch       PCA9685 servo channel (0)    -a in  ADS1115 input: 01 = AIN0-AIN1 (default), 0..3 = AINn\n" \
     "  -u min,max  servo pulse at 0 and 180 degrees in us (600,2400)\n"                           \
     "  -O hz       PCA9685 oscillator (25000000)   -R mohm  INA219 shunt (100)\n"                    \
     "  -g ms       kill a hung bus driver after this long (20; 0 = off)\n"                         \

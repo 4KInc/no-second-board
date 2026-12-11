@@ -36,11 +36,22 @@ int32_t ina219_shunt_to_ma(int16_t raw, uint32_t shunt_mohm);
 /* Big-endian 16-bit register value (all three chips send MSB first). */
 static inline int16_t be16s(const uint8_t *b) { return (int16_t)(((uint16_t)b[0] << 8) | b[1]); }
 
-/* ADS1115 config register for continuous single-ended reads of AIN`ch`:
+/* ADS1115 input: 0..3 = AINn against GND; ADS_DIFF_01 = AIN0 - AIN1 (the bench since
+ * Dec 10: AIN1 on the servo's own ground, so its return current does not lift the reading). */
+#define ADS_DIFF_01 4u
+
+/* ADS1115 config register for continuous reads of input `ch` (above):
  * PGA +-4.096 V (125 uV/count), 860 SPS, comparator off. */
 static inline uint16_t ads1115_config(unsigned ch)
 {
-    return (uint16_t)(((4u + (ch & 3u)) << 12) | (1u << 9) | (0u << 8) | (7u << 5) | 3u);
+    unsigned mux = ch == ADS_DIFF_01 ? 0u : 4u + (ch & 3u);
+    return (uint16_t)((mux << 12) | (1u << 9) | (0u << 8) | (7u << 5) | 3u);
+}
+
+static inline const char *ads1115_input_name(unsigned ch)
+{
+    static const char *const n[] = { "AIN0", "AIN1", "AIN2", "AIN3", "AIN0-AIN1" };
+    return n[ch <= ADS_DIFF_01 ? ch : 0];
 }
 
 #endif
