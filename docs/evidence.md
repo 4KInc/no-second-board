@@ -1,6 +1,6 @@
 # Evidence map: every claim, the file behind it
 
-Each number in the README and in [llm.md](llm.md) comes from a file in [`results/`](../results/). [`tools/claims.py`](../tools/claims.py) rebuilds the text of each claim from its file and fails `make test-host` if the document says anything else:
+Each number in the README, [comparison.md](comparison.md), [faults-fake-servo.md](faults-fake-servo.md) and [llm.md](llm.md) comes from a file in [`results/`](../results/). [`tools/claims.py`](../tools/claims.py) rebuilds the text of each claim from its file and fails `make test-host` if the document says anything else:
 
 ```
 python3 tools/claims.py          # check
@@ -30,7 +30,7 @@ Two statements rest on a measurement whose output was not kept. It is true to th
 
 | Statement | Recorded in | Fix |
 |---|---|---|
-| Reading `vcgencmd` during the window raised QNX's idle worst wake-up from 24-29 us to 50-53 us | commit `1152a06` message | none planned: the harness no longer reads during the window, which is the point of the statement |
+| Reading `vcgencmd` during the window ([comparison.md](comparison.md)) raised QNX's idle worst wake-up from 24-29 us to 50-53 us | commit `1152a06` message | none planned: the harness no longer reads during the window, which is the point of the statement |
 | A non-root process can neither set nor widen its priority subrange (`EPERM`), which is why the sandbox sets it while still root | commit `a44d2a9` message (bench probe on QNX 8.0, Dec 9) | could be kept as a results file by re-running the probe |
 
 The fault campaign's "sandboxed at every start" is now backed: since E3 the campaign saves the advisor's own sandbox reports in its results file (20 of 20 in `faults-qnx-fake-20261206-223156.json`).
@@ -39,39 +39,39 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 
 | Document | Claim | Results file | Checked text |
 |---|---|---|---|
-| README.md | timing: idle | `qnx-idle-20261206-215958.json` | `idle / none / 0 / 3 us / 12 us / 14 us / 43 us / 2.1%` |
-| README.md | timing: disk | `qnx-disk-20261206-220516.json` | `disk / SD-card writer only / 0 / 4 us / 13 us / 24 us / 51 us / 2.5%` |
-| README.md | timing: mem | `qnx-mem-20261206-221035.json` | `mem / memory threads only / 0 / 52 us / 101 us / 126 us / 202 us / 10.1%` |
-| README.md | timing: load, run 1 | `qnx-load-20261206-221553.json` | `load, run 1 / memory + disk / 0 / 51 us / 107 us / 141 us / 205 us / 10.2%` |
-| README.md | timing: load, run 2 | `qnx-load-20261206-222112.json` | `load, run 2 / memory + disk / 0 / 51 us / 107 us / 141 us / 196 us / 9.8%` |
-| README.md | timing: load kept off core 3 (`qnx-isolated`) | `qnx-isolated-load-20261206-222631.json` | `load kept off core 3 (`qnx-isolated`) / memory + disk / 0 / 54 us / 108 us / 142 us / 209 ` |
-| README.md | timing: llm, run 1 | `qnx-llm-20261206-204522.json` | `llm, run 1 / a language model generating on cores 0-2 / 0 / 12 us / 73 us / 108 us / 172 u` |
-| README.md | timing: llm, run 2 | `qnx-llm-20261206-205050.json` | `llm, run 2 / a language model generating on cores 0-2 / 0 / 11 us / 72 us / 105 us / 161 u` |
-| README.md | timing: llm, run 3 | `qnx-llm-20261206-210046.json` | `llm, run 3 / a language model generating on cores 0-2 / 0 / 11 us / 70 us / 102 us / 173 u` |
-| README.md | worst wake-up under full load is about a tenth of the period | `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json` | `Under full load the worst wake-up uses about a tenth of the 2 ms period` |
-| README.md | cycles in the timing table, no missed deadline | `qnx-idle-20261206-215958.json`, `qnx-disk-20261206-220516.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `No missed deadline in any run (about 1.35 million cycles in all)` |
-| README.md | model is a gentler load than the memory threads | `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json` | `(worst 161-173 us against 196-209 us)` |
-| README.md | llm windows: no missed cycle | `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `the loop missed nothing in three 300 s windows` |
-| README.md | fault: jointd crash | `faults-qnx-fake-20261206-223156.json` | `jointd crash / 10 / 0 / 0 of 10 / - / 3.7 / 4.1 / 0` |
-| README.md | fault: jointd freeze | `faults-qnx-fake-20261206-223156.json` | `jointd freeze / 10 / 0 / 10 of 10 (loop requested safe) / 53.1 / 53.9 / 2.1 / 2.1 / 0` |
-| README.md | fault: i2c-dwc-rpi5 crash | `faults-qnx-fake-20261206-223156.json` | `i2c-dwc-rpi5 crash / 10 / 0 / 0 of 10 / - / 1.9 / 3.7 / 0` |
-| README.md | fault: i2c-dwc-rpi5 freeze | `faults-qnx-fake-20261206-223156.json` | `i2c-dwc-rpi5 freeze / 10 / 0 / 0 of 10 / - / 2.0 / 2.0 / 0` |
-| README.md | fault: rpi_gpio crash | `faults-qnx-fake-20261206-223156.json` | `rpi_gpio crash / 10 / 0 / 0 of 10 / - / 3.3 / 3.6 / 0` |
-| README.md | fault: ai_advisor crash | `faults-qnx-fake-20261206-223156.json` | `ai_advisor crash / 10 / 0 / 0 of 10 / - / 4.7 / 5.0 / 0` |
-| README.md | fault: ai_advisor freeze | `faults-qnx-fake-20261206-223156.json` | `ai_advisor freeze / 10 / 0 / 0 of 10 / - / 5.0 / 5.0 / 0` |
-| README.md | fault: control_loop kill | `faults-qnx-fake-20261206-223156.json` | `control_loop kill / 10 / n/a (the loop itself was killed) / 10 of 10 (heartbeat lost) / 6.` |
-| README.md | watchdog cut within the worst kill time | `faults-qnx-fake-20261206-223156.json` | `cut the outputs within 7.1 ms every time` |
-| README.md | no deadline missed in the faults the loop survived | `faults-qnx-fake-20261206-223156.json` | `The loop missed no deadline in any of the 70 faults it survived` |
-| README.md | degraded cycles during advisor faults | `faults-qnx-fake-20261206-223156.json` | `across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a si` |
-| README.md | background rate of degraded cycles | `qnx-idle-20261206-215958.json` | `(4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`)` |
-| README.md | advisor sandboxed at every start in the campaign | `faults-qnx-fake-20261206-223156.json` | `came back sandboxed every time (20 of 20 starts` |
+| docs/comparison.md | timing: idle | `qnx-idle-20261206-215958.json` | `idle / none / 0 / 3 us / 12 us / 14 us / 43 us / 2.1%` |
+| docs/comparison.md | timing: disk | `qnx-disk-20261206-220516.json` | `disk / SD-card writer only / 0 / 4 us / 13 us / 24 us / 51 us / 2.5%` |
+| docs/comparison.md | timing: mem | `qnx-mem-20261206-221035.json` | `mem / memory threads only / 0 / 52 us / 101 us / 126 us / 202 us / 10.1%` |
+| docs/comparison.md | timing: load, run 1 | `qnx-load-20261206-221553.json` | `load, run 1 / memory + disk / 0 / 51 us / 107 us / 141 us / 205 us / 10.2%` |
+| docs/comparison.md | timing: load, run 2 | `qnx-load-20261206-222112.json` | `load, run 2 / memory + disk / 0 / 51 us / 107 us / 141 us / 196 us / 9.8%` |
+| docs/comparison.md | timing: load kept off core 3 (`qnx-isolated`) | `qnx-isolated-load-20261206-222631.json` | `load kept off core 3 (`qnx-isolated`) / memory + disk / 0 / 54 us / 108 us / 142 us / 209 ` |
+| docs/comparison.md | timing: llm, run 1 | `qnx-llm-20261206-204522.json` | `llm, run 1 / a language model generating on cores 0-2 / 0 / 12 us / 73 us / 108 us / 172 u` |
+| docs/comparison.md | timing: llm, run 2 | `qnx-llm-20261206-205050.json` | `llm, run 2 / a language model generating on cores 0-2 / 0 / 11 us / 72 us / 105 us / 161 u` |
+| docs/comparison.md | timing: llm, run 3 | `qnx-llm-20261206-210046.json` | `llm, run 3 / a language model generating on cores 0-2 / 0 / 11 us / 70 us / 102 us / 173 u` |
+| docs/comparison.md | worst wake-up under full load is about a tenth of the period | `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json` | `Under full load the worst wake-up uses about a tenth of the 2 ms period` |
+| docs/comparison.md | cycles in the timing table, no missed deadline | `qnx-idle-20261206-215958.json`, `qnx-disk-20261206-220516.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `No missed deadline in any run (about 1.35 million cycles in all)` |
+| docs/comparison.md | model is a gentler load than the memory threads | `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json` | `(worst 161-173 us against 196-209 us)` |
+| docs/comparison.md | llm windows: no missed cycle | `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `the loop missed nothing in three 300 s windows` |
+| docs/faults-fake-servo.md | fault: jointd crash | `faults-qnx-fake-20261206-223156.json` | `jointd crash / 10 / 0 / 0 of 10 / - / 3.7 / 4.1 / 0` |
+| docs/faults-fake-servo.md | fault: jointd freeze | `faults-qnx-fake-20261206-223156.json` | `jointd freeze / 10 / 0 / 10 of 10 (loop requested safe) / 53.1 / 53.9 / 2.1 / 2.1 / 0` |
+| docs/faults-fake-servo.md | fault: i2c-dwc-rpi5 crash | `faults-qnx-fake-20261206-223156.json` | `i2c-dwc-rpi5 crash / 10 / 0 / 0 of 10 / - / 1.9 / 3.7 / 0` |
+| docs/faults-fake-servo.md | fault: i2c-dwc-rpi5 freeze | `faults-qnx-fake-20261206-223156.json` | `i2c-dwc-rpi5 freeze / 10 / 0 / 0 of 10 / - / 2.0 / 2.0 / 0` |
+| docs/faults-fake-servo.md | fault: rpi_gpio crash | `faults-qnx-fake-20261206-223156.json` | `rpi_gpio crash / 10 / 0 / 0 of 10 / - / 3.3 / 3.6 / 0` |
+| docs/faults-fake-servo.md | fault: ai_advisor crash | `faults-qnx-fake-20261206-223156.json` | `ai_advisor crash / 10 / 0 / 0 of 10 / - / 4.7 / 5.0 / 0` |
+| docs/faults-fake-servo.md | fault: ai_advisor freeze | `faults-qnx-fake-20261206-223156.json` | `ai_advisor freeze / 10 / 0 / 0 of 10 / - / 5.0 / 5.0 / 0` |
+| docs/faults-fake-servo.md | fault: control_loop kill | `faults-qnx-fake-20261206-223156.json` | `control_loop kill / 10 / n/a (the loop itself was killed) / 10 of 10 (heartbeat lost) / 6.` |
+| docs/faults-fake-servo.md | watchdog cut within the worst kill time | `faults-qnx-fake-20261206-223156.json` | `cut the outputs within 7.1 ms every time` |
+| docs/faults-fake-servo.md | no deadline missed in the faults the loop survived | `faults-qnx-fake-20261206-223156.json` | `The loop missed no deadline in any of the 70 faults it survived` |
+| docs/faults-fake-servo.md | degraded cycles during advisor faults | `faults-qnx-fake-20261206-223156.json` | `across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a si` |
+| docs/faults-fake-servo.md | background rate of degraded cycles | `qnx-idle-20261206-215958.json` | `(4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`)` |
+| docs/faults-fake-servo.md | advisor sandboxed at every start in the campaign | `faults-qnx-fake-20261206-223156.json` | `came back sandboxed every time (20 of 20 starts` |
 | docs/llm.md | model gentler than the memory load, same configuration | `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | ``qnx-mem` max 202 us, `qnx-load` 196-205 us, against 161-173 us here` |
 | README.md | 8-hour soak | `qnx-soak-20261206-223550.json` | `0 missed in 14,400,094 cycles; p99 101 us, p99.99 162 us, worst 248 us (12.4% of the perio` |
 | README.md | soak worst is above every 300 s window | `qnx-soak-20261206-223550.json`, `qnx-idle-20261206-215958.json`, `qnx-disk-20261206-220516.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `The worst case is higher than in any 300 s window` |
 | README.md | outside the OS: trips, time to safe, cycle gaps | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `80 faults: outputs cut in exactly the 20 the Pi logged, time to safe within 2 us of the Pi` |
-| README.md | outside the OS: joint-driver freeze | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `joint-driver freeze 52.646 / 53.483 ms` |
-| README.md | outside the OS: loop kill | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `loop kill 6.733 / 6.938 ms` |
-| README.md | outside the OS: clock fit | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `runs -6.3 ppm against the Pi's; after a straight-line fit every marker edge lies within 7 ` |
+| docs/faults-fake-servo.md | outside the OS: joint-driver freeze | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `joint-driver freeze 52.646 / 53.483 ms` |
+| docs/faults-fake-servo.md | outside the OS: loop kill | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `loop kill 6.733 / 6.938 ms` |
+| docs/faults-fake-servo.md | outside the OS: clock fit | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `runs -6.3 ppm against the Pi's; after a straight-line fit every marker edge lies within 7 ` |
 | README.md | outside the OS, real joint: trips, time to safe, cycle gaps | `e2-qnx-real-20261211-004905.vcd.gz`, `faults-qnx-real-20261211-004905.json` | `80 faults: outputs cut in exactly the 40 the Pi logged, time to safe within 3 us of the Pi` |
 | README.md | outside the OS, real joint: time to safe per fault | `e2-qnx-real-20261211-004905.vcd.gz`, `faults-qnx-real-20261211-004905.json` | `joint-driver freeze 51.877 / 53.590 ms; I2C driver crash 53.041 / 53.482 ms; I2C driver fr` |
 | README.md | outside the OS, real joint: no pulse while off | `e2-qnx-real-20261211-004905.vcd.gz`, `faults-qnx-real-20261211-004905.json` | `0 servo pulses started while the outputs were off, in all 40 cuts` |
@@ -107,26 +107,26 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | docs/llm.md | explainer probe: fork | `containment-qnx-explainer-20261206-214038.json` | ``fork` `EPERM`` |
 | docs/llm.md | explainer probe: 2048 MB | `containment-qnx-explainer-20261206-214038.json` | `2048 MB `ENOMEM`` |
 | docs/llm.md | advisor containment re-run | `containment-qnx-20261206-214717.json` | `PASS, p99 12 us in all six windows` |
-| README.md | timing: linux-rt idle | `linux-rt-idle-20261207-175515.json` | ``linux-rt` idle / none / 0 / 3 us / 4 us / 6 us / 13 us / 0.7%` |
-| README.md | timing: linux-rt disk | `linux-rt-disk-20261207-181047.json` | ``linux-rt` disk / SD-card writer only / 0 / 3 us / 14 us / 32 us / 43 us / 2.1%` |
-| README.md | timing: linux-rt mem | `linux-rt-mem-20261207-180539.json` | ``linux-rt` mem / memory threads only / 0 / 51 us / 71 us / 112 us / 146 us / 7.3%` |
-| README.md | timing: linux-rt load | `linux-rt-load-20261207-180031.json` | ``linux-rt` load / memory + disk / 0 / 51 us / 84 us / 113 us / 175 us / 8.8%` |
-| README.md | timing: linux-rt-tuned idle | `linux-rt-tuned-idle-20261207-183823.json` | ``linux-rt-tuned` idle / none / 0 / 3 us / 5 us / 5 us / 6 us / 0.3%` |
-| README.md | timing: linux-rt-tuned disk | `linux-rt-tuned-disk-20261207-183159.json` | ``linux-rt-tuned` disk / SD-card writer only / 0 / 4 us / 8 us / 14 us / 23 us / 1.1%` |
-| README.md | timing: linux-rt-tuned mem | `linux-rt-tuned-mem-20261207-182651.json` | ``linux-rt-tuned` mem / memory threads only / 0 / 35 us / 46 us / 57 us / 82 us / 4.1%` |
-| README.md | timing: linux-rt-tuned load | `linux-rt-tuned-load-20261207-182143.json` | ``linux-rt-tuned` load / memory + disk / 0 / 34 us / 44 us / 56 us / 76 us / 3.8%` |
-| README.md | timing: linux-rt-tuned llm 1 | `linux-rt-tuned-llm-20261207-212601.json` | ``linux-rt-tuned` llm, run 1 / a language model generating on cores 0-2 / 0 / 17 us / 31 us` |
-| README.md | timing: linux-rt-tuned llm 2 | `linux-rt-tuned-llm-20261207-213109.json` | ``linux-rt-tuned` llm, run 2 / a language model generating on cores 0-2 / 0 / 17 us / 30 us` |
-| README.md | timing: linux-rt-tuned llm 3 | `linux-rt-tuned-llm-20261207-213617.json` | ``linux-rt-tuned` llm, run 3 / a language model generating on cores 0-2 / 0 / 19 us / 31 us` |
-| README.md | Linux: cycles, no missed deadline | `linux-rt-idle-20261207-175515.json`, `linux-rt-disk-20261207-181047.json`, `linux-rt-mem-20261207-180539.json`, `linux-rt-load-20261207-180031.json`, `linux-rt-tuned-idle-20261207-183823.json`, `linux-rt-tuned-disk-20261207-183159.json`, `linux-rt-tuned-mem-20261207-182651.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-llm-20261207-212601.json`, `linux-rt-tuned-llm-20261207-213109.json`, `linux-rt-tuned-llm-20261207-213617.json` | `No missed deadline in any Linux run (1,650,153 cycles in all)` |
-| README.md | Linux: firmware clock 1500 MHz, no throttling | `linux-rt-idle-20261207-175515.json`, `linux-rt-disk-20261207-181047.json`, `linux-rt-mem-20261207-180539.json`, `linux-rt-load-20261207-180031.json`, `linux-rt-tuned-idle-20261207-183823.json`, `linux-rt-tuned-disk-20261207-183159.json`, `linux-rt-tuned-mem-20261207-182651.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-llm-20261207-212601.json`, `linux-rt-tuned-llm-20261207-213109.json`, `linux-rt-tuned-llm-20261207-213617.json` | `1500 MHz in every window by the firmware's own clock reading at its start and end, no thro` |
+| docs/comparison.md | timing: linux-rt idle | `linux-rt-idle-20261207-175515.json` | ``linux-rt` idle / none / 0 / 3 us / 4 us / 6 us / 13 us / 0.7%` |
+| docs/comparison.md | timing: linux-rt disk | `linux-rt-disk-20261207-181047.json` | ``linux-rt` disk / SD-card writer only / 0 / 3 us / 14 us / 32 us / 43 us / 2.1%` |
+| docs/comparison.md | timing: linux-rt mem | `linux-rt-mem-20261207-180539.json` | ``linux-rt` mem / memory threads only / 0 / 51 us / 71 us / 112 us / 146 us / 7.3%` |
+| docs/comparison.md | timing: linux-rt load | `linux-rt-load-20261207-180031.json` | ``linux-rt` load / memory + disk / 0 / 51 us / 84 us / 113 us / 175 us / 8.8%` |
+| docs/comparison.md | timing: linux-rt-tuned idle | `linux-rt-tuned-idle-20261207-183823.json` | ``linux-rt-tuned` idle / none / 0 / 3 us / 5 us / 5 us / 6 us / 0.3%` |
+| docs/comparison.md | timing: linux-rt-tuned disk | `linux-rt-tuned-disk-20261207-183159.json` | ``linux-rt-tuned` disk / SD-card writer only / 0 / 4 us / 8 us / 14 us / 23 us / 1.1%` |
+| docs/comparison.md | timing: linux-rt-tuned mem | `linux-rt-tuned-mem-20261207-182651.json` | ``linux-rt-tuned` mem / memory threads only / 0 / 35 us / 46 us / 57 us / 82 us / 4.1%` |
+| docs/comparison.md | timing: linux-rt-tuned load | `linux-rt-tuned-load-20261207-182143.json` | ``linux-rt-tuned` load / memory + disk / 0 / 34 us / 44 us / 56 us / 76 us / 3.8%` |
+| docs/comparison.md | timing: linux-rt-tuned llm 1 | `linux-rt-tuned-llm-20261207-212601.json` | ``linux-rt-tuned` llm, run 1 / a language model generating on cores 0-2 / 0 / 17 us / 31 us` |
+| docs/comparison.md | timing: linux-rt-tuned llm 2 | `linux-rt-tuned-llm-20261207-213109.json` | ``linux-rt-tuned` llm, run 2 / a language model generating on cores 0-2 / 0 / 17 us / 30 us` |
+| docs/comparison.md | timing: linux-rt-tuned llm 3 | `linux-rt-tuned-llm-20261207-213617.json` | ``linux-rt-tuned` llm, run 3 / a language model generating on cores 0-2 / 0 / 19 us / 31 us` |
+| docs/comparison.md | Linux: cycles, no missed deadline | `linux-rt-idle-20261207-175515.json`, `linux-rt-disk-20261207-181047.json`, `linux-rt-mem-20261207-180539.json`, `linux-rt-load-20261207-180031.json`, `linux-rt-tuned-idle-20261207-183823.json`, `linux-rt-tuned-disk-20261207-183159.json`, `linux-rt-tuned-mem-20261207-182651.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-llm-20261207-212601.json`, `linux-rt-tuned-llm-20261207-213109.json`, `linux-rt-tuned-llm-20261207-213617.json` | `No missed deadline in any Linux run (1,650,153 cycles in all)` |
+| docs/comparison.md | Linux: firmware clock 1500 MHz, no throttling | `linux-rt-idle-20261207-175515.json`, `linux-rt-disk-20261207-181047.json`, `linux-rt-mem-20261207-180539.json`, `linux-rt-load-20261207-180031.json`, `linux-rt-tuned-idle-20261207-183823.json`, `linux-rt-tuned-disk-20261207-183159.json`, `linux-rt-tuned-mem-20261207-182651.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-llm-20261207-212601.json`, `linux-rt-tuned-llm-20261207-213109.json`, `linux-rt-tuned-llm-20261207-213617.json` | `1500 MHz in every window by the firmware's own clock reading at its start and end, no thro` |
 | README.md | Linux vs QNX worst case under full load | `linux-rt-tuned-load-20261207-182143.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json` | `tuned PREEMPT_RT's worst wake-up under the full load was 76 us against QNX's 196-205 us` |
-| README.md | Linux vs QNX worst case, load and llm | `linux-rt-tuned-load-20261207-182143.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `linux-rt-tuned-llm-20261207-212601.json`, `linux-rt-tuned-llm-20261207-213109.json`, `linux-rt-tuned-llm-20261207-213617.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `76 us under the full load against QNX's 196-205 us, 67-84 us with the language model again` |
+| docs/comparison.md | Linux vs QNX worst case, load and llm | `linux-rt-tuned-load-20261207-182143.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `linux-rt-tuned-llm-20261207-212601.json`, `linux-rt-tuned-llm-20261207-213109.json`, `linux-rt-tuned-llm-20261207-213617.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `76 us under the full load against QNX's 196-205 us, 67-84 us with the language model again` |
 | README.md | tuned Linux lower in every profile | `linux-rt-idle-20261207-175515.json`, `linux-rt-disk-20261207-181047.json`, `linux-rt-mem-20261207-180539.json`, `linux-rt-load-20261207-180031.json`, `linux-rt-tuned-idle-20261207-183823.json`, `linux-rt-tuned-disk-20261207-183159.json`, `linux-rt-tuned-mem-20261207-182651.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-llm-20261207-212601.json`, `linux-rt-tuned-llm-20261207-213109.json`, `linux-rt-tuned-llm-20261207-213617.json`, `qnx-idle-20261206-215958.json`, `qnx-disk-20261206-220516.json`, `qnx-mem-20261206-221035.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json`, `qnx-isolated-load-20261206-222631.json`, `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `it was lower in every profile we ran` |
-| README.md | untuned Linux under full load | `linux-rt-load-20261207-180031.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json` | `Even untuned it is lower under the full load (175 us)` |
+| docs/comparison.md | untuned Linux under full load | `linux-rt-load-20261207-180031.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json` | `Even untuned it is lower under the full load (175 us)` |
 | README.md | Linux 8-hour soak | `linux-rt-tuned-soak-20261207-233148.json` | `0 missed in 14,400,004 cycles; p99 44 us, p99.99 64 us, worst 109 us (5.5% of the period),` |
 | README.md | Linux soak worst above every tuned 300 s window, QNX soak worst | `linux-rt-tuned-soak-20261207-233148.json`, `qnx-soak-20261206-223550.json`, `linux-rt-tuned-idle-20261207-183823.json`, `linux-rt-tuned-disk-20261207-183159.json`, `linux-rt-tuned-mem-20261207-182651.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-llm-20261207-212601.json`, `linux-rt-tuned-llm-20261207-213109.json`, `linux-rt-tuned-llm-20261207-213617.json` | `As on QNX, the worst case is higher than in any 300 s window (QNX's soak: worst 248 us)` |
-| README.md | tuned core-3 interrupts | `linux-rt-tuned-idle-20261207-183823.json` | `150,003 in the 150,001-cycle idle window` |
+| docs/comparison.md | tuned core-3 interrupts | `linux-rt-tuned-idle-20261207-183823.json` | `150,003 in the 150,001-cycle idle window` |
 | README.md | sandbox: advisor loop on both | `containment-qnx-20261209-064314.json`, `containment-linux-20261207-220114.json` | `Advisor: loop missed / trips / p99, all six windows / 0 / 0 / 4 us / 0 / 0 / 5 us` |
 | README.md | sandbox: explainer loop on both | `containment-qnx-explainer-20261209-065336.json`, `containment-linux-explainer-20261207-220723.json` | `Explainer: loop missed / trips / 0 / 0 / 0 / 0` |
 | README.md | sandbox: HOLD | `containment-qnx-explainer-20261209-065336.json`, `containment-linux-explainer-20261207-220723.json` | `Explainer sends `HOLD` / `EACCES` / `EACCES`` |
@@ -148,7 +148,7 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | README.md | table: access checks | `access-qnx-20261206-193332.json` | `28 of 28 access checks and 8 of 8 command-limit checks as specified; a burst of 30 request` |
 | README.md | table: explainer | `containment-qnx-explainer-20261209-065336.json` | `0 missed, 0 trips in 6 windows; `HOLD` refused with `EACCES`` |
 | README.md | table: loop kill | `faults-qnx-fake-20261206-223156.json` | `outputs cut within 7.1 ms, 10 of 10` |
-| README.md | degraded cycles, QNX vs Linux soak | `qnx-soak-20261206-223550.json`, `linux-rt-tuned-soak-20261207-233148.json` | `12,238 of 14,400,004 cycles (0.08%) in the tuned 8-hour soak, against 262,554 of 14,400,09` |
+| docs/faults-fake-servo.md | degraded cycles, QNX vs Linux soak | `qnx-soak-20261206-223550.json`, `linux-rt-tuned-soak-20261207-233148.json` | `12,238 of 14,400,004 cycles (0.08%) in the tuned 8-hour soak, against 262,554 of 14,400,09` |
 | README.md | llama.cpp generation rate | `llm-bench-qnx-20261206-205643.json` | `at 20.16 tokens per second of generation` |
 | README.md | same firmware: qnx idle | `qnx-idle-20261209-062325.json` | ``qnx` idle / none / 0 / 4 us / 12 us / 13 us / 53 us / 2.6%` |
 | README.md | same firmware: qnx-tuned idle | `qnx-tuned-idle-20261209-153646.json` | ``qnx-tuned` idle / none / 0 / 3 us / 4 us / 6 us / 27 us / 1.4%` |
@@ -161,16 +161,16 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | README.md | same firmware: qnx-tuned checked by preflight | `qnx-tuned-load-20261209-153137.json`, `qnx-tuned-idle-20261209-153646.json` | `checked before each `qnx-tuned` window` |
 | README.md | glance: same-firmware comparison | `linux-rt-tuned-load-20261209-161130.json`, `qnx-tuned-load-20261209-153137.json`, `linux-rt-tuned-idle-20261209-161638.json`, `qnx-tuned-idle-20261209-153646.json` | `tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (83 us against QNX` |
 | README.md | same firmware: idle | `qnx-tuned-idle-20261209-153646.json`, `linux-rt-tuned-idle-20261209-161638.json` | `At idle QNX has the lower p99 (4 against 5 us), Linux the lower worst case (8 against 27 u` |
-| README.md | bounded read: degraded before and after | `qnx-tuned-load-20261209-054936.json`, `qnx-tuned-idle-20261209-055456.json`, `linux-rt-tuned-load-20261209-010700.json`, `linux-rt-tuned-idle-20261209-011212.json`, `qnx-tuned-load-20261209-153137.json`, `qnx-tuned-idle-20261209-153646.json`, `linux-rt-tuned-load-20261209-161130.json`, `linux-rt-tuned-idle-20261209-161638.json` | ``qnx-tuned` load 5,891 -> 0; `qnx-tuned` idle 2,854 -> 0; `linux-rt-tuned` load 100 -> 0; ` |
+| docs/faults-fake-servo.md | bounded read: degraded before and after | `qnx-tuned-load-20261209-054936.json`, `qnx-tuned-idle-20261209-055456.json`, `linux-rt-tuned-load-20261209-010700.json`, `linux-rt-tuned-idle-20261209-011212.json`, `qnx-tuned-load-20261209-153137.json`, `qnx-tuned-idle-20261209-153646.json`, `linux-rt-tuned-load-20261209-161130.json`, `linux-rt-tuned-idle-20261209-161638.json` | ``qnx-tuned` load 5,891 -> 0; `qnx-tuned` idle 2,854 -> 0; `linux-rt-tuned` load 100 -> 0; ` |
 | README.md | same firmware: display stack off core 3 | `qnx-load-20261209-061811.json`, `qnx-tuned-load-20261209-153137.json`, `qnx-idle-20261209-062325.json`, `qnx-tuned-idle-20261209-153646.json` | `cut QNX's worst wake-up under full load from 278 to 177 us, and its idle p99 from 12 to 4 ` |
 | README.md | same firmware: under load | `linux-rt-tuned-load-20261209-161130.json`, `qnx-tuned-load-20261209-153137.json` | `median 33 against 66 us, p99 43 against 112 us, worst 83 against 177 us` |
 | README.md | same firmware: firmware moved QNX under load | `qnx-load-20261209-061811.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json` | `stock QNX's worst wake-up under full load was 278 us on the 2026-05-26 bootloader, against` |
 | README.md | same firmware: Linux before and after | `linux-rt-tuned-load-20261209-161130.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-idle-20261209-161638.json`, `linux-rt-tuned-idle-20261207-183823.json` | `tuned Linux's worst under full load is 83 us (76 us on the older bootloader); its idle wor` |
 | README.md | trace: drm-rpi5 on core 3 | `wake-trace-qnx-20261208-233531.md` | `ran on core 3 between the loop being ready and running in 450 of 2,842 wake-ups` |
 | README.md | trace: worst 1% | `wake-trace-qnx-20261208-233531.md` | `of the worst 28 wake-ups, 17 had `drm-rpi5`'s `card1-crtc0` thread (priority 140)` |
-| README.md | degraded cycles: cause | `staleprobe-qnx-20261209-080747.txt` | `In 300 s the probe's read failed 8,402 times, every time with the writer mid-write: it fin` |
-| README.md | degraded cycles: Linux probe | `staleprobe-linux-20261209-163215.txt` | `the same probe on tuned Linux caught the writer mid-write 11 times in 150,000 reads (each ` |
-| README.md | degraded cycles: 1 ms tick | `staleprobe-qnx-20261209-080747.txt` | `woken by the same 1 ms clock tick` |
+| docs/faults-fake-servo.md | degraded cycles: cause | `staleprobe-qnx-20261209-080747.txt` | `In 300 s the probe's read failed 8,402 times, every time with the writer mid-write: it fin` |
+| docs/faults-fake-servo.md | degraded cycles: Linux probe | `staleprobe-linux-20261209-163215.txt` | `the same probe on tuned Linux caught the writer mid-write 11 times in 150,000 reads (each ` |
+| docs/faults-fake-servo.md | degraded cycles: 1 ms tick | `staleprobe-qnx-20261209-080747.txt` | `woken by the same 1 ms clock tick` |
 | README.md | real fault: jointd crash | `faults-qnx-real-20261211-003217.json` | `jointd crash / 10 / 0 / 0 of 10 / - / 3.8 / 4.2 / 0` |
 | README.md | real fault: jointd freeze | `faults-qnx-real-20261211-003217.json` | `jointd freeze / 10 / 0 / 10 of 10 (loop requested safe) / 52.6 / 53.9 / 4.2 / 4.3 / 0` |
 | README.md | real fault: i2c-dwc-rpi5 crash | `faults-qnx-real-20261211-003217.json` | `i2c-dwc-rpi5 crash / 10 / 0 / 10 of 10 (loop requested safe) / 52.4 / 53.6 / 3.5 / 3.8 / 0` |

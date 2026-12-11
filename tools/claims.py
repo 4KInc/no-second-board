@@ -82,18 +82,18 @@ for label, load_text, f in [
     ("load, run 2", "memory + disk", LOAD[1]),
     ("load kept off core 3 (`qnx-isolated`)", "memory + disk", ISO),
 ] + [(f"llm, run {i + 1}", LLM_LOAD, f) for i, f in enumerate(LLM)]:
-    claim("README.md", f"timing: {label}", f, timing_row(label, load_text, f))
+    claim("docs/comparison.md", f"timing: {label}", f, timing_row(label, load_text, f))
 worst_load = max(load(f)["wake_us"]["max_bucket"] for f in LOAD)
-claim("README.md", "worst wake-up under full load is about a tenth of the period", LOAD,
+claim("docs/comparison.md", "worst wake-up under full load is about a tenth of the period", LOAD,
       "Under full load the worst wake-up uses about a tenth of the 2 ms period" if 0.09 < worst_load / 2000 < 0.11 else "(no longer about a tenth)")
 total = sum(load(f)["window"]["cycles"] for f in TIMING)
-claim("README.md", "cycles in the timing table, no missed deadline", TIMING,
+claim("docs/comparison.md", "cycles in the timing table, no missed deadline", TIMING,
       f"No missed deadline in any run (about {total / 1e6:.2f} million cycles in all)" if all(load(f)["window"]["missed"] == 0 for f in TIMING) else "(missed)")
 llm_max = [load(f)["wake_us"]["max_bucket"] for f in LLM]
 syn_max = [load(f)["wake_us"]["max_bucket"] for f in [MEM] + LOAD + [ISO]]
-claim("README.md", "model is a gentler load than the memory threads", LLM + [MEM] + LOAD + [ISO],
+claim("docs/comparison.md", "model is a gentler load than the memory threads", LLM + [MEM] + LOAD + [ISO],
       f"(worst {min(llm_max)}-{max(llm_max)} us against {min(syn_max)}-{max(syn_max)} us)" if max(llm_max) < min(syn_max) else "(not gentler)")
-claim("README.md", "llm windows: no missed cycle", LLM,
+claim("docs/comparison.md", "llm windows: no missed cycle", LLM,
       "the loop missed nothing in three 300 s windows" if all(load(f)["window"]["missed"] == 0 for f in LLM) else "(missed)")
 
 # --- README: fault campaign table (same rows as tools/faults.py)
@@ -104,26 +104,26 @@ for target, kind, safe in [("jointd", "crash", None), ("jointd", "freeze", "loop
     n, trips = len(fs), sum(1 for x in fs if x["tripped"])
     cut = f"{trips} of {n}" + (f" ({safe})" if trips else "")
     tts = med_max([x["time_to_safe_ms"] for x in fs]) if trips else "-"
-    claim("README.md", f"fault: {target} {kind}", FAULTS,
+    claim("docs/faults-fake-servo.md", f"fault: {target} {kind}", FAULTS,
           f"| {target} {kind} | {n} | {sum(x['missed'] for x in fs)} | {cut} | {tts} | "
           f"{med_max([x['recovery_ms'] for x in fs])} | 0 |")
 k = faults(FAULTS, "control_loop", "kill")
-claim("README.md", "fault: control_loop kill", FAULTS,
+claim("docs/faults-fake-servo.md", "fault: control_loop kill", FAULTS,
       f"| control_loop kill | {len(k)} | n/a (the loop itself was killed) | {sum(x['tripped'] for x in k)} of {len(k)} "
       f"(heartbeat lost) | {med_max([x['time_to_safe_ms'] for x in k])} | {med_max([x['recovery_ms'] for x in k])} | 0 |")
-claim("README.md", "watchdog cut within the worst kill time", FAULTS,
+claim("docs/faults-fake-servo.md", "watchdog cut within the worst kill time", FAULTS,
       f"cut the outputs within {max(x['time_to_safe_ms'] for x in k):.1f} ms every time")
 survived = [x for x in load(FAULTS)["faults"] if x.get("target") != "control_loop"]
-claim("README.md", "no deadline missed in the faults the loop survived", FAULTS,
+claim("docs/faults-fake-servo.md", "no deadline missed in the faults the loop survived", FAULTS,
       f"The loop missed no deadline in any of the {len(survived)} faults it survived" if sum(x["missed"] for x in survived) == 0 else "(missed)")
 adv = [x for x in load(FAULTS)["faults"] if x.get("target") == "ai_advisor"]
 d, c = sum(x["degraded"] for x in adv), sum(x["cycles_across"] for x in adv)
-claim("README.md", "degraded cycles during advisor faults", FAULTS,
+claim("docs/faults-fake-servo.md", "degraded cycles during advisor faults", FAULTS,
       f"across the {len(adv)} advisor faults the rate is the same ({d} of {c:,} cycles, {100 * d / c:.1f}%), though a single fault saw up to {max(x['degraded'] for x in adv)}")
 iw = load(IDLE)["window"]
-claim("README.md", "background rate of degraded cycles", IDLE, f"({iw['degraded']:,} of {iw['cycles']:,} in `results/{IDLE}`)")
+claim("docs/faults-fake-servo.md", "background rate of degraded cycles", IDLE, f"({iw['degraded']:,} of {iw['cycles']:,} in `results/{IDLE}`)")
 sb = [e for e in load(FAULTS).get("advisor_log", []) if e.get("event") == "sandbox"]
-claim("README.md", "advisor sandboxed at every start in the campaign", FAULTS,
+claim("docs/faults-fake-servo.md", "advisor sandboxed at every start in the campaign", FAULTS,
       f"came back sandboxed every time ({sum(1 for e in sb if e['ok'])} of {len(sb)} starts")
 claim("docs/llm.md", "model gentler than the memory load, same configuration", [MEM] + LOAD + LLM,
       f"`qnx-mem` max {load(MEM)['wake_us']['max_bucket']} us, `qnx-load` {min(load(f)['wake_us']['max_bucket'] for f in LOAD)}-{max(load(f)['wake_us']['max_bucket'] for f in LOAD)} us, against {min(llm_max)}-{max(llm_max)} us here")
@@ -149,9 +149,9 @@ claim("README.md", "outside the OS: trips, time to safe, cycle gaps", [E2_CAP, E
       f"in the {e2s['survived']} faults the loop survived" if e2s["trips_agree"] else "(trips disagree)")
 for tg, fl, label in [("jointd", "freeze", "joint-driver freeze"), ("control_loop", "kill", "loop kill")]:
     ext = [r["ext_time_to_safe_ms"] for r in e2rows if r["target"] == tg and r["fault"] == fl]
-    claim("README.md", f"outside the OS: {label}", [E2_CAP, E2_RUN],
+    claim("docs/faults-fake-servo.md", f"outside the OS: {label}", [E2_CAP, E2_RUN],
           f"{label} {statistics.median(ext):.3f} / {max(ext):.3f} ms")
-claim("README.md", "outside the OS: clock fit", [E2_CAP, E2_RUN],
+claim("docs/faults-fake-servo.md", "outside the OS: clock fit", [E2_CAP, E2_RUN],
       f"runs {e2s['ppm']:.1f} ppm against the Pi's; after a straight-line fit every marker edge lies within {e2s['marker_resid_us']:.0f} us")
 
 # --- README: outside the OS, real joint (fourth channel: the servo pulse)
@@ -225,14 +225,14 @@ LX_ALL = list(LX_RT.values()) + list(LX_TU.values()) + LX_LLM
 LOADS = {"idle": "none", "disk": "SD-card writer only", "mem": "memory threads only", "load": "memory + disk"}
 for mode, files in [("linux-rt", LX_RT), ("linux-rt-tuned", LX_TU)]:
     for p, f in files.items():
-        claim("README.md", f"timing: {mode} {p}", f, timing_row(f"`{mode}` {p}", LOADS[p], f))
+        claim("docs/comparison.md", f"timing: {mode} {p}", f, timing_row(f"`{mode}` {p}", LOADS[p], f))
 for i, f in enumerate(LX_LLM, 1):
-    claim("README.md", f"timing: linux-rt-tuned llm {i}", f, timing_row(f"`linux-rt-tuned` llm, run {i}", LLM_LOAD, f))
+    claim("docs/comparison.md", f"timing: linux-rt-tuned llm {i}", f, timing_row(f"`linux-rt-tuned` llm, run {i}", LLM_LOAD, f))
 lx = [load(f) for f in LX_ALL]
-claim("README.md", "Linux: cycles, no missed deadline", LX_ALL,
+claim("docs/comparison.md", "Linux: cycles, no missed deadline", LX_ALL,
       f"No missed deadline in any Linux run ({sum(r['window']['cycles'] for r in lx):,} cycles in all)"
       if all(r["window"]["missed"] == 0 for r in lx) else "(missed)")
-claim("README.md", "Linux: firmware clock 1500 MHz, no throttling", LX_ALL,
+claim("docs/comparison.md", "Linux: firmware clock 1500 MHz, no throttling", LX_ALL,
       "1500 MHz in every window by the firmware's own clock reading at its start and end, no throttling in any run"
       if all(r["thermal"]["arm_mhz_start"] == r["thermal"]["arm_mhz_end"] == 1500 and r["thermal"]["throttled_new"] == "0x0"
              for r in lx) else "(clock)")
@@ -246,7 +246,7 @@ tl, ql = worst([LX_TU["load"]]), worst(LOAD)
 tm, qm = worst(LX_LLM), worst(LLM)
 claim("README.md", "Linux vs QNX worst case under full load", [LX_TU["load"]] + LOAD,
       f"tuned PREEMPT_RT's worst wake-up under the full load was {tl[0]} us against QNX's {ql[0]}-{ql[-1]} us")
-claim("README.md", "Linux vs QNX worst case, load and llm", [LX_TU["load"]] + LOAD + LX_LLM + LLM,
+claim("docs/comparison.md", "Linux vs QNX worst case, load and llm", [LX_TU["load"]] + LOAD + LX_LLM + LLM,
       f"{tl[0]} us under the full load against QNX's {ql[0]}-{ql[-1]} us, "
       f"{tm[0]}-{tm[-1]} us with the language model against {qm[0]}-{qm[-1]} us")
 lower = all(worst([LX_TU[p]])[0] < worst([q])[0]
@@ -255,7 +255,7 @@ lower = all(worst([LX_TU[p]])[0] < worst([q])[0]
 claim("README.md", "tuned Linux lower in every profile", LX_ALL + TIMING,
       "it was lower in every profile we ran" if lower else "(not lower)")
 ul = worst([LX_RT["load"]])[0]
-claim("README.md", "untuned Linux under full load", [LX_RT["load"]] + LOAD,
+claim("docs/comparison.md", "untuned Linux under full load", [LX_RT["load"]] + LOAD,
       f"Even untuned it is lower under the full load ({ul} us)" if ul < ql[0] else "(not lower)")
 LSOAK = "linux-rt-tuned-soak-20261207-233148.json"
 ls_, lt = load(LSOAK), load(LSOAK)["thermal"]
@@ -269,7 +269,7 @@ claim("README.md", "Linux soak worst above every tuned 300 s window, QNX soak wo
       f"As on QNX, the worst case is higher than in any 300 s window (QNX's soak: worst {sk['wake_us']['max_bucket']} us)"
       if ls_["wake_us"]["max_bucket"] > max(worst(list(LX_TU.values()) + LX_LLM)) else "(not higher)")
 ti = load(LX_TU["idle"])
-claim("README.md", "tuned core-3 interrupts", LX_TU["idle"],
+claim("docs/comparison.md", "tuned core-3 interrupts", LX_TU["idle"],
       f"{ti['cpu3_irqs']:,} in the {ti['window']['cycles']:,}-cycle idle window")
 
 # --- README: the AI's sandbox on both kernels
@@ -372,7 +372,7 @@ claim("README.md", "table: explainer", CQ_E,
 claim("README.md", "table: loop kill", FAULTS,
       f"| outputs cut within {max(x['time_to_safe_ms'] for x in k):.1f} ms, {sum(x['tripped'] for x in k)} of {len(k)} |")
 lsw, qsw = ls_["window"], sk["window"]
-claim("README.md", "degraded cycles, QNX vs Linux soak", [SOAK, LSOAK],
+claim("docs/faults-fake-servo.md", "degraded cycles, QNX vs Linux soak", [SOAK, LSOAK],
       f"{lsw['degraded']:,} of {lsw['cycles']:,} cycles ({100 * lsw['degraded'] / lsw['cycles']:.2f}%) in the tuned 8-hour soak, "
       f"against {qsw['degraded']:,} of {qsw['cycles']:,} ({100 * qsw['degraded'] / qsw['cycles']:.1f}%) in QNX's")
 gen0 = next(b for b in load(BENCH) if not b["n_prompt"] and b["n_depth"] == 0)
@@ -411,7 +411,7 @@ claim("README.md", "same firmware: idle", [SF["qnx-tuned idle"], SF["linux-rt-tu
       f"At idle QNX has the lower p99 ({W('qnx-tuned idle', 'p99')} against {W('linux-rt-tuned idle', 'p99')} us), "
       f"Linux the lower worst case ({W('linux-rt-tuned idle', 'max_bucket')} against {W('qnx-tuned idle', 'max_bucket')} us)")
 pre = {k: load(f) for k, f in SF_PRE.items()}
-claim("README.md", "bounded read: degraded before and after", list(SF_PRE.values()) + [SF[k] for k in SF_PRE],
+claim("docs/faults-fake-servo.md", "bounded read: degraded before and after", list(SF_PRE.values()) + [SF[k] for k in SF_PRE],
       "; ".join(f"`{k.split()[0]}` {k.split()[1]} {pre[k]['window']['degraded']:,} -> {sf[k]['window']['degraded']:,}" for k in SF_PRE)
       if all(sf[k]["window"]["missed"] == 0 for k in SF_PRE) else "(missed)")
 claim("README.md", "same firmware: display stack off core 3", [SF["qnx load"], SF["qnx-tuned load"], SF["qnx idle"], SF["qnx-tuned idle"]],
@@ -443,17 +443,17 @@ SP = "staleprobe-qnx-20261209-080747.txt"
 sp_lines = open(R + SP).read().splitlines()
 spj = json.loads(next(l for l in sp_lines if l.startswith("{")))
 fs = spj["fail_stamp_us"]
-claim("README.md", "degraded cycles: cause", SP,
+claim("docs/faults-fake-servo.md", "degraded cycles: cause", SP,
       f"In 300 s the probe's read failed {spj['read_fail']:,} times, every time with the writer mid-write: it finished within "
       f"{spj['fail_wait_max_us']:.2f} us (mean {spj['fail_wait_mean_us']:.2f} us), and in {fs['<5']:,} of them the sample it then "
       f"published was stamped within 5 us of the probe's wake-up. No sample was ever older than the 4 ms limit"
       if spj["fail_gaveup"] == 0 and spj["old"] == 0 and spj["ahead_after"] == 0 and spj["reads"] == 150000 else "(changed)")
 SPL = "staleprobe-linux-20261209-163215.txt"
 spl = json.loads(next(l for l in open(R + SPL).read().splitlines() if l.startswith("{")))
-claim("README.md", "degraded cycles: Linux probe", SPL,
+claim("docs/faults-fake-servo.md", "degraded cycles: Linux probe", SPL,
       f"the same probe on tuned Linux caught the writer mid-write {spl['read_fail']} times in {spl['reads']:,} reads "
       f"(each over within {spl['fail_wait_max_us']:.2f} us)" if spl["fail_gaveup"] == 0 else "(changed)")
-claim("README.md", "degraded cycles: 1 ms tick", SP,
+claim("docs/faults-fake-servo.md", "degraded cycles: 1 ms tick", SP,
       "woken by the same 1 ms clock tick" if any("nsec_inc:000f4240" in l for l in sp_lines) else "(tick)")
 
 # --- README: the same campaign on the real joint
@@ -513,7 +513,7 @@ claim("README.md", "real joint: reading high under current", DT_CLEAN,
 
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [
-    ("README.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
+    ("docs/comparison.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
      "commit 1152a06 message only; the runs were not kept"),
     ("README.md", "a non-root process can neither set nor widen the priority subrange (EPERM)",
      "bench probe on QNX 8.0, Dec 9, recorded in commit a44d2a9's message; its program and output were not kept"),
