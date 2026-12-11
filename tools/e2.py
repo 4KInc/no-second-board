@@ -6,7 +6,10 @@ against the campaign's own results file.
 
 Capture (sigrok-cli, Saleae-compatible fx2lafw analyzer, 2 MHz, see
 docs/wiring.md): D0 = loop timing pin (GPIO 22, high while the loop works),
-D1 = fault marker (GPIO 27), D2 = PCA9685 OE (GPIO 17, high = outputs off).
+D1 = fault marker (GPIO 27), D2 = PCA9685 OE (GPIO 17, high = outputs off),
+D3 = the servo's PWM (PCA9685 channel 0), if recorded: per fault, the servo
+pulses that started while OE was high (outputs off) and, in faults that did
+not cut the outputs, the longest gap between servo pulses.
 
 The marker: each fault_injector run first drives the pin low, then toggles it
 at the instant of the fault, so a fault shows as an edge, sometimes preceded
@@ -69,6 +72,7 @@ def analyze(vcd, fj):
     ev, tend = parse_vcd(vcd)
     rises = [t for t, v in ev["D0"] if v == 1]
     oe = ev["D2"]
+    pwm = [t for t, v in ev.get("D3", []) if v == 1]
     marks = marker_faults(ev["D1"])
     camp = [f for f in json.load(open(fj))["faults"] if "t_fault_ns" in f]
     if len(marks) != len(camp):
@@ -88,7 +92,16 @@ def analyze(vcd, fj):
         rise = next((t for t, v in oe if v == 1 and m < t < min(m + 3, nxt)), None)
         win = [x for x in rises if m - 0.01 < x < m + 1.5]
         gap = max((y - x for x, y in zip(win, win[1:])), default=0.0)
-        out.append({"target": f["target"], "fault": f["fault"], "sw_tripped": bool(f.get("tripped")),
+        row_pwm = {}
+        if pwm:
+            if rise is not None:
+                fall = next((t for t, v in oe if v == 0 and t > rise), tend)
+                row_pwm["pwm_pulses_while_off"] = sum(1 for x in pwm if rise < x < fall)
+                row_pwm["pwm_first_after_on_ms"] = round((next((x for x in pwm if x >= fall), tend) - fall) * 1e3, 3)
+            else:
+                pw = [x for x in pwm if m - 0.1 < x < m + 1.5]
+                row_pwm["pwm_longest_gap_ms"] = round(max((y - x for x, y in zip(pw, pw[1:])), default=0.0) * 1e3, 3)
+        out.append({**row_pwm, "target": f["target"], "fault": f["fault"], "sw_tripped": bool(f.get("tripped")),
                     "sw_time_to_safe_ms": f.get("time_to_safe_ms"),
                     "ext_time_to_safe_ms": round((rise - m) * 1e3, 3) if rise else None,
                     "ext_longest_cycle_gap_ms": round(gap * 1e3, 3)})
@@ -102,7 +115,13 @@ def analyze(vcd, fj):
         "max_diff_us": max(abs(r["ext_time_to_safe_ms"] - r["sw_time_to_safe_ms"]) for r in both) * 1e3,
         "survived": len(survived),
         "survived_max_gap_ms": max(r["ext_longest_cycle_gap_ms"] for r in survived),
+        "pwm": bool(pwm), "pwm_pulses": len(pwm),
     }
+    if pwm:
+        cut = [r for r in out if "pwm_pulses_while_off" in r]
+        kept = [r for r in out if "pwm_longest_gap_ms" in r]
+        summary.update({"pwm_cuts": len(cut), "pwm_pulses_while_off": sum(r["pwm_pulses_while_off"] for r in cut),
+                        "pwm_kept": len(kept), "pwm_kept_max_gap_ms": max((r["pwm_longest_gap_ms"] for r in kept), default=None)})
     return out, summary
 
 
@@ -134,6 +153,10 @@ def main():
     print(f"outputs cut exactly when the Pi says they were: {'yes' if sm['trips_agree'] else 'NO'}")
     print(f"longest gap between loop cycles in the {sm['survived']} faults the loop survived: "
           f"{sm['survived_max_gap_ms']:.2f} ms (period 2 ms)")
+    if sm["pwm"]:
+        print(f"servo PWM (D3): {sm['pwm_pulses']:,} pulses; servo pulses started while the outputs were off, "
+              f"in the {sm['pwm_cuts']} cuts: {sm['pwm_pulses_while_off']}; longest gap between servo pulses in the "
+              f"{sm['pwm_kept']} faults that did not cut the outputs: {sm['pwm_kept_max_gap_ms']:.2f} ms (period 20 ms)")
     if "--json" in sys.argv:
         print(json.dumps(out))
     return 0 if sm["trips_agree"] else 1
