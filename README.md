@@ -5,7 +5,7 @@
 QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not certified: an architecture demonstrator.
 
 > **Results at a glance** (QNX 8.0, Raspberry Pi 5, fake servo unless marked real joint; every figure from a file in [`results/`](results/))
-> - **8 hours under memory load: 0 missed deadlines in 14,400,094 cycles** of the 500 Hz loop.
+> - **8 hours under memory load: 0 missed deadlines in 14,400,127 cycles** of the 500 Hz loop.
 > - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**; the same on the [real joint](#fault-campaign-on-the-real-joint-qnx-80), where the I2C faults also cut the outputs.
 > - **Outputs cut in exactly the 20 faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's time to safe within 2 us.
 > - **A real language model generating text beside the loop: 0 missed** in three 300 s windows.
@@ -114,12 +114,12 @@ A kernel trace of QNX under full load first showed what was delaying its loop ([
 - At idle QNX has the lower p99 (4 against 5 us), Linux the lower worst case (8 against 27 us).
 - Under full load tuned Linux is clearly ahead: median 33 against 66 us, p99 43 against 112 us, worst 83 against 177 us. That survives a fair setup.
 - The bootloader barely moved Linux under load: tuned Linux's worst under full load is 83 us (76 us on the older bootloader); its idle worst rose from 6 to 8 us.
-- The earlier QNX and Linux tables, in [docs/comparison.md](docs/comparison.md), keep the earlier runs, each on one bootloader; the 8-hour soaks and the fault campaign are from those.
+- The earlier QNX and Linux tables, in [docs/comparison.md](docs/comparison.md), keep the earlier runs, each on one bootloader; the Linux 8-hour soak, the first QNX soak and the fake-servo fault campaign are from those.
 
 ### 8-hour soaks
 
-- QNX, 8-hour soak under the memory load (`results/qnx-soak-20261206-223550.json`): 0 missed in 14,400,094 cycles; p99 101 us, p99.99 162 us, worst 248 us (12.4% of the period), at 1500 MHz throughout, 45.0-54.3 °C, no throttling. The worst case is higher than in any 300 s window: rarer delays only show up over hours.
-- PREEMPT_RT Linux, 8-hour soak under the memory load, tuned (`results/linux-rt-tuned-soak-20261207-233148.json`), the same test as the QNX soak: 0 missed in 14,400,004 cycles; p99 44 us, p99.99 64 us, worst 109 us (5.5% of the period), 1500 MHz at the start and end, 41.7-49.4 °C, no throttling. As on QNX, the worst case is higher than in any 300 s window (QNX's soak: worst 248 us).
+- QNX, 8-hour soak under the memory load, `qnx-tuned` on bootloader 2026/05/26 and after the sample-read fix (`results/qnx-tuned-soak-20261211-074305.json`): 0 missed in 14,400,127 cycles; p99 97 us, p99.99 140 us, worst 184 us (9.2% of the period), at 1500 MHz throughout, 47.7-55.4 °C, no throttling, 0 degraded cycles. The worst case is higher than in any `qnx-tuned` 300 s window (177 us under full load): rarer delays only show up over hours. The earlier soak on stock `qnx` (worst 248 us) is in [docs/comparison.md](docs/comparison.md#results-so-far-qnx-80).
+- PREEMPT_RT Linux, 8-hour soak under the memory load, tuned (`results/linux-rt-tuned-soak-20261207-233148.json`), the same test as the QNX soak, run on Dec 7, before the same-bootloader runs: 0 missed in 14,400,004 cycles; p99 44 us, p99.99 64 us, worst 109 us (5.5% of the period), 1500 MHz at the start and end, 41.7-49.4 °C, no throttling. As on QNX, the worst case is higher than in any 300 s window (QNX's tuned soak: worst 184 us).
 
 ### A language model on QNX 8.0: the llama.cpp port
 

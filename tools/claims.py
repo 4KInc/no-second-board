@@ -131,12 +131,12 @@ claim("docs/llm.md", "model gentler than the memory load, same configuration", [
 SOAK = "qnx-soak-20261206-223550.json"
 sk = load(SOAK)
 th = sk["thermal"]
-claim("README.md", "8-hour soak", SOAK,
+claim("docs/comparison.md", "8-hour soak", SOAK,
       f"0 missed in {sk['window']['cycles']:,} cycles; p99 {sk['wake_us']['p99']} us, p99.99 {sk['wake_us']['p99_99']} us, "
       f"worst {sk['wake_us']['max_bucket']} us ({100 * sk['wake_us']['max_bucket'] / sk['period_us']:.1f}% of the period), "
       f"at {th['arm_mhz_start']} MHz throughout, {th['temp_c_start']:.1f}-{th['temp_c_end']:.1f} °C, no throttling"
       if sk["window"]["missed"] == 0 and th["arm_mhz_end"] == th["arm_mhz_start"] and th["throttled_new"] == "0x0" else "(soak changed)")
-claim("README.md", "soak worst is above every 300 s window", [SOAK] + TIMING,
+claim("docs/comparison.md", "soak worst is above every 300 s window", [SOAK] + TIMING,
       "The worst case is higher than in any 300 s window" if sk["wake_us"]["max_bucket"] > max(load(f)["wake_us"]["max_bucket"] for f in TIMING) else "(not higher)")
 
 sys.path.insert(0, "tools")
@@ -266,7 +266,7 @@ claim("README.md", "Linux 8-hour soak", LSOAK,
       if ls_["window"]["missed"] == 0 and lt["arm_mhz_start"] == lt["arm_mhz_end"] == 1500 and lt["throttled_new"] == "0x0"
       else "(soak changed)")
 claim("README.md", "Linux soak worst above every tuned 300 s window, QNX soak worst", [LSOAK, SOAK] + list(LX_TU.values()) + LX_LLM,
-      f"As on QNX, the worst case is higher than in any 300 s window (QNX's soak: worst {sk['wake_us']['max_bucket']} us)"
+      f"As on QNX, the worst case is higher than in any 300 s window"
       if ls_["wake_us"]["max_bucket"] > max(worst(list(LX_TU.values()) + LX_LLM)) else "(not higher)")
 ti = load(LX_TU["idle"])
 claim("docs/comparison.md", "tuned core-3 interrupts", LX_TU["idle"],
@@ -330,8 +330,6 @@ claim("README.md", "sandbox: new name", [CQ_A, CL_A],
       if pl["claim a new service name"] == "ok" else "(changed)")
 
 # --- README: results at a glance and the assessor's table
-claim("README.md", "glance: soak", SOAK,
-      f"**8 hours under memory load: 0 missed deadlines in {sk['window']['cycles']:,} cycles**" if sk["window"]["missed"] == 0 else "(missed)")
 claim("README.md", "glance: faults", FAULTS,
       f"**{len(load(FAULTS)['faults'])} injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): "
       f"**0 missed deadlines in the {len(survived)} the loop survived**" if sum(x["missed"] for x in survived) == 0 else "(missed)")
@@ -437,6 +435,28 @@ claim("README.md", "trace: drm-rpi5 on core 3", TRACE,
       f"ran on core 3 between the loop being ready and running in {td} of {tw:,} wake-ups")
 claim("README.md", "trace: worst 1%", TRACE,
       f"of the worst {worst1} wake-ups, {drm_worst} had `drm-rpi5`'s `card1-crtc0` thread (priority 140)")
+
+TSOAK = "qnx-tuned-soak-20261211-074305.json"
+ts, tt = load(TSOAK), load(TSOAK)["thermal"]
+tpre = [p for p in ts["preflight"] if p.startswith("ok ")]
+claim("README.md", "QNX tuned 8-hour soak", TSOAK,
+      f"0 missed in {ts['window']['cycles']:,} cycles; p99 {ts['wake_us']['p99']} us, p99.99 {ts['wake_us']['p99_99']} us, "
+      f"worst {ts['wake_us']['max_bucket']} us ({100 * ts['wake_us']['max_bucket'] / ts['period_us']:.1f}% of the period), "
+      f"at {tt['arm_mhz_start']} MHz throughout, {tt['temp_c_start']:.1f}-{tt['temp_c_end']:.1f} °C, no throttling, "
+      f"{ts['window']['degraded']} degraded cycles"
+      if ts["window"]["missed"] == 0 and tt["arm_mhz_start"] == tt["arm_mhz_end"] == 1500 and tt["throttled_new"] == "0x0"
+      and ts["label"] == "qnx-tuned-soak" and len(tpre) == 4 and any("2026/05/26" in p for p in ts["preflight"]) else "(soak changed)")
+tw = [SF["qnx-tuned load"], SF["qnx-tuned idle"]] + list(SF_PRE.values())[:2]
+claim("README.md", "tuned soak worst above every qnx-tuned 300 s window", [TSOAK] + tw,
+      f"The worst case is higher than in any `qnx-tuned` 300 s window ({load(SF['qnx-tuned load'])['wake_us']['max_bucket']} us under full load)"
+      if ts["wake_us"]["max_bucket"] > max(load(f)["wake_us"]["max_bucket"] for f in tw) else "(not higher)")
+claim("README.md", "tuned soak: stock soak worst", SOAK, f"The earlier soak on stock `qnx` (worst {sk['wake_us']['max_bucket']} us)")
+claim("README.md", "glance: soak", TSOAK,
+      f"**8 hours under memory load: 0 missed deadlines in {ts['window']['cycles']:,} cycles**" if ts["window"]["missed"] == 0 else "(missed)")
+claim("README.md", "Linux soak worst vs QNX tuned soak", [LSOAK, TSOAK], f"(QNX's tuned soak: worst {ts['wake_us']['max_bucket']} us)")
+claim("docs/faults-fake-servo.md", "tuned soak after the fix: degraded", TSOAK,
+      f"had {ts['window']['degraded']} degraded cycles in {ts['window']['cycles']:,}")
+
 
 # --- README: why QNX sees degraded cycles (staleprobe beside the loop)
 SP = "staleprobe-qnx-20261209-080747.txt"
