@@ -116,7 +116,7 @@ The explainer (`llm_explainer -Z`, [llm.md](llm.md)): uid 5220, group `sp2k-expl
 
 ## Which configuration each result used
 
-Pi 5, fixed 1500 MHz, fake servo (no joint wired yet) with the real RP1 GPIO output pins. QNX results on QNX 8.0.0 (`2026/06/05-16:21:14EDT`); Linux results on `6.18.66-v8-16k-rt+` (`#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026`), each file records its kernel and boot line.
+Pi 5, fixed 1500 MHz, fake servo with the real RP1 GPIO output pins, except the files named `-real-`: those ran on the real joint ([wiring.md](wiring.md), wired Dec 9), with `jointd` reading the PCA9685, ADS1115 and INA219 (`slm-start.sh --real`, the same stack without `jointd -f`, using `ul/joint.cal` from `jointcal`). QNX results on QNX 8.0.0 (`2026/06/05-16:21:14EDT`); Linux results on `6.18.66-v8-16k-rt+` (`#2 SMP PREEMPT_RT Sun Dec  6 18:41:14 UTC 2026`), each file records its kernel and boot line.
 
 | Result | What | Stack priorities (loop / watchdog / jointd / loopd) | Window | Recorded clock, temperature, preflight |
 |---|---|---|---|---|
@@ -154,6 +154,14 @@ Pi 5, fixed 1500 MHz, fake servo (no joint wired yet) with the real RP1 GPIO out
 | `qnx-tuned-load-20261209-153137.json`, `qnx-tuned-idle-20261209-153646.json`, `linux-rt-tuned-load-20261209-161130.json`, `linux-rt-tuned-idle-20261209-161638.json` | the same-bootloader tuned runs again, with the loop's bounded sample read (commit 7aecea6); these are the README's tuned rows; the earlier Dec 9 tuned files above are the before | 80 / 81 / 70 / 65 | 300 s | as the runs they repeat |
 | `staleprobe-linux-20261209-163215.txt` | `staleprobe 300` beside the fake-servo stack on `linux-rt-tuned` (stack not armed: the arm step used the QNX path; the loop's counters are in the file) | 80 / 81 / 70 / 65 | 300 s | clock and throttle before and after |
 | `qnx-tuned-soak-20261211-074305.json` | 8-hour soak, memory load only, `qnx-tuned` (display stack off core 3), bootloader 2026/05/26, after the sample-read fix (the README soak) | 80 / 81 / 70 / 65 | 28,800 s | clock, temperature, throttle and preflight: yes |
+| `detect-qnx-real-20261210-230409.log` (+ `.csv`) | the advisor on the real joint, first servo, after the feedback rewiring; the README's "reads high under current" figure | 80 / 81 / 70 / 65 | 1 kHz recording | not applicable; advisor calibrated for the first servo |
+| `detect-qnx-real-20261211-002242.log`, `detect-qnx-real-20261211-003737.log` (+ `.csv`) | hand trials, first servo: `002242` kept but not used (a second advisor was also sending advice), `003737` the README's 9 of 9 | 80 / 81 / 70 / 65 | 1 kHz recording | not applicable; first servo's calibration |
+| `faults-qnx-real-20261211-003217.json`, `faults-qnx-real-20261211-004905.json` + `e2-qnx-real-20261211-004905.vcd.gz` | real-joint fault campaign before the I2C controller fix (the I2C faults cut the outputs) | 80 / 81 / 70 / 65 | per fault | not applicable |
+| `i2c-recover-qnx-real-20261211-163553.log`, `faults-qnx-real-20261211-163553.json` | the I2C bus driver's faults only, with `i2c_recover` starting the driver (commit 9e9a619) | 80 / 81 / 70 / 65 | per fault | not applicable |
+| `faults-qnx-real-20261211-163713.json` + `e2-qnx-real-20261211-163713.vcd.gz` | real-joint fault campaign, 80 faults, with `i2c_recover`, recorded by the logic analyzer (D3 the servo pulse); the README table | 80 / 81 / 70 / 65 | per fault | not applicable |
+| `detect-qnx-real-20261211-173507.log` (+ `.csv`) | 600 s with no hand, first servo, worn (12 false alarms) | 80 / 81 / 70 / 65 | 1 kHz recording | not applicable; first servo's calibration |
+| `detect-qnx-real-20261211-185047.log` (+ `.csv`) | 600 s with no hand, second servo, horn as first fitted | 80 / 81 / 70 / 65 | 1 kHz recording | not applicable; `jointcal` and advisor calibration redone for the second servo |
+| `detect-qnx-real-20261211-205024.log`, `detect-qnx-real-20261211-223104.log`, `detect-qnx-real-20261211-223850.log`, `detect-qnx-real-20261211-224358.log` (+ `.csv`) | second servo, horn re-seated: 600 s with no hand, then the hand runs (`224358` the README's 5 of 5) | 80 / 81 / 70 / 65 | 1 kHz recording | not applicable; advisor recalibrated after the horn was re-seated |
 
 The final timing runs (300 s, both kernels) use the current harness and priorities and record everything listed at the top of this page.
 
