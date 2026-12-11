@@ -13,10 +13,15 @@
 -->
 <SLM:system>
 
-  <!-- I2C bus 1 (header pins 3/5), started exactly as post_startup.sh does. -->
+  <!-- I2C bus 1 (header pins 3/5), started as post_startup.sh does, through
+       i2c_recover: after a driver died mid-transfer it aborts and disables the
+       I2C controller if it is still busy (else the new driver cannot disable it
+       and never comes up), frees a bus left with SDA held low (9 clocks and a
+       STOP), then execs the driver (same pid). Log: /tmp/sp2k-i2c1.log. -->
   <SLM:component name="i2c1">
-    <SLM:command>/system/bin/i2c-dwc-rpi5</SLM:command>
-    <SLM:args>-p0x1f00074000 -c200000000 -q0xa8 --u1</SLM:args>
+    <SLM:command>/data/home/qnxuser/ul/i2c_recover</SLM:command>
+    <SLM:args>-- /system/bin/i2c-dwc-rpi5 -p0x1f00074000 -c200000000 -q0xa8 --u1</SLM:args>
+    <SLM:stdout iomode="a">/tmp/sp2k-i2c1.log</SLM:stdout>
     <SLM:user>0:525</SLM:user>
     <SLM:waitfor wait="pathname" polltime="1:2000">/dev/i2c1</SLM:waitfor>
     <SLM:repair>restart</SLM:repair>

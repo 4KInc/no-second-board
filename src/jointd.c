@@ -199,15 +199,21 @@ int main(int argc, char **argv)
         } else {
             uint64_t now = ul_now_ns();
             if (!hw.ready && now < next_config_ns)
-                continue; /* not configured: retry every 100 ms, publish nothing */
+                continue; /* not configured: wait for the next attempt, publish nothing */
             if (!joint_hw_ensure(&hw)) {
+                /* Bus driver gone (crashed, being restarted): try again on the next
+                 * tick, so the joint is back as soon as the driver is (opening a
+                 * missing device costs microseconds). Driver up but the chips not
+                 * answering: every 100 ms. */
+                bool bus_down = hw.bus.down_since_ns != 0;
                 if (was_ready || hw.config_fails == 1) {
-                    printf("jointd: chips not answering on %s (configure attempt %llu failed); retrying every 100 ms\n",
-                           hwcfg.bus, (unsigned long long)hw.configs);
+                    printf("jointd: %s on %s (configure attempt %llu failed); retrying %s\n",
+                           bus_down ? "bus driver gone" : "chips not answering", hwcfg.bus,
+                           (unsigned long long)hw.configs, bus_down ? "every sample" : "every 100 ms");
                     fflush(stdout);
                 }
                 was_ready = false;
-                next_config_ns = now + 100000000ull;
+                next_config_ns = bus_down ? 0 : now + 100000000ull;
                 continue;
             }
             if (!was_ready) {

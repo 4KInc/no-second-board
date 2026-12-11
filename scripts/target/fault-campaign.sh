@@ -1,6 +1,7 @@
 #!/bin/sh
 # Fault campaign (as root, on the Pi, with our slm running: slm-start.sh):
 #   sh fault-campaign.sh [repeats] [fake|real]      default 10 of each fault, fake servo
+#   ONLY=i2c1 sh fault-campaign.sh 10 real          only the faults whose label contains "i2c1"
 # Each fault is one `fault_injector fault ...` call: marker pin toggled, the
 # signal sent (a freeze is held 500 ms and then ended with SIGKILL, because
 # nothing restarts a hung process by itself), then the death, the restart by
@@ -40,6 +41,7 @@ total=0; failed=0
 
 one() { # <label> <fault_injector fault args...>
   label=$1; shift
+  case $label in *"${ONLY:-}"*) ;; *) return 0 ;; esac
   rearm || echo "  (outputs would not re-arm before $label)"
   sleep 1
   line=$("$d"/fault_injector fault "$@" 2>/tmp/fault-campaign.err)
