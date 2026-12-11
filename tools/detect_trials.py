@@ -4,9 +4,10 @@
     python3 tools/detect_trials.py results/detect-<os>-<servo>-<time>.log
     (reads the .csv recording beside it)
 
-Clean phase (no hand): every alarm raised is a false alarm. The worst tracking
-error in it (the loop's reference minus the measured angle, outputs on) is the
-onset threshold: in a trial, the obstruction starts at the first sample where
+Clean phase (no hand): every alarm raised is a false alarm. The worst lag in
+it (the loop's reference minus the measured angle, outputs on; signed, as the
+onset test is: on the real joint the reading runs high under current, so a
+joint ahead of its reference is not counted) is the onset threshold: in a trial, the obstruction starts at the first sample where
 the joint lags its reference by more than anything seen in normal running, for
 at least 20 ms. So onset comes from the recording, not from the advisor.
 
@@ -65,7 +66,7 @@ def main(log_path):
     if not rows:
         sys.exit("detect_trials: empty recording")
     clean = [r for r in between(rows, marks["clean_start"], marks["clean_end"]) if r["oe"] == 0]
-    thr = max(abs(r["ref"] - r["pos"]) for r in clean)
+    thr = max(r["ref"] - r["pos"] for r in clean)
     raised = [e for e in adv if e.get("event") == "raised"]
     advice = [e for e in adv if e.get("event") == "advice"]
     false_clean = [e for e in raised if marks["clean_start"] <= e["t_ns"] < marks["clean_end"]]
@@ -74,7 +75,7 @@ def main(log_path):
     gaps = sorted(b["t"] - a["t"] for a, b in zip(rows, rows[1:]))
     print(f"os {meta.get('os')}, servo {meta.get('servo')}; recorder: {meta.get('recorder')}; "
           f"time between recorded samples: median {gaps[len(gaps) // 2] / 1e6:.2f} ms, p99 {gaps[int(0.99 * len(gaps))] / 1e6:.2f} ms")
-    print(f"clean phase: {span:.0f} s, {len(clean):,} samples with outputs on; worst tracking error "
+    print(f"clean phase: {span:.0f} s, {len(clean):,} samples with outputs on; worst lag "
           f"{thr / 1000:.1f} deg (the onset threshold); false alarms: {len(false_clean)}"
           + "".join(f"\n  false alarm: {e['alarm']} at {(e['t_ns'] - marks['clean_start']) / 1e9:.1f} s, "
                     f"pos {e['pos_deg']} deg, {e['current_ma']} mA" for e in false_clean))
