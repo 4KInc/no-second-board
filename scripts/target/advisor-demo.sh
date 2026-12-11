@@ -38,7 +38,9 @@ sh "$d/advisor-install.sh" >/dev/null
 # our slm runs the advisor normally: take it from slm for the test, give it back at the end
 SLMCTL=""
 [ -e /dev/sp2k/slm ] && slmctl -n /dev/sp2k/slm "listall" 2>/dev/null | grep -q ai_advisor && SLMCTL="slmctl -n /dev/sp2k/slm"
-[ -n "$SLMCTL" ] && { $SLMCTL "stop ai_advisor"; sleep 1; trap '$SLMCTL "start ai_advisor"' EXIT; }
+# At exit this script's own advisor is stopped first, so only slm's runs (two advisors
+# watching would both send advice to loopd).
+[ -n "$SLMCTL" ] && { $SLMCTL "stop ai_advisor"; sleep 1; trap 'slay -f -Q ai_advisor 2>/dev/null || pkill -x ai_advisor 2>/dev/null; $SLMCTL "start ai_advisor"' EXIT; }
 slay -f -Q ai_advisor 2>/dev/null || pkill -x ai_advisor 2>/dev/null
 "$d"/fault_injector fake none >/dev/null
 rearm
@@ -97,4 +99,4 @@ cat $LOG >> "$out"
 say "== loop"
 "$d"/loopctl status >> "$out"
 say "== end $(fault none)"
-echo "advisor-demo: wrote $out (the advisor keeps watching)"
+echo "advisor-demo: wrote $out" ${SLMCTL:+"(slm's advisor takes over)"}
