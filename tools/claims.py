@@ -548,15 +548,12 @@ claim("README.md", "real joint: alarm and HOLD in every trial", DT,
 claim("README.md", "real joint: setpoint after HOLD", DT,
       f"the loop's target became where the arm was, {min(sps):.1f} to {max(sps):.1f} degrees, instead of 140")
 claim("README.md", "real joint: onset threshold", DT,
-      f"lags its reference by more than the clean phase's worst lag ({dt['thr_mdeg'] / 1000:.1f} degrees) for 20 ms")
+      f"With the onset threshold at the clean phase's worst lag ({dt['thr_mdeg'] / 1000:.1f} degrees) for 20 ms")
 claim("README.md", "real joint: detection", DT,
       f"in {len(seen)} trials; the advisor caught {len(ttd)} of {len(seen)}, {min(ttd):.0f} to {max(ttd):.0f} ms after that "
       f"onset (median {statistics.median(ttd):.0f} ms)" if all(x >= 0 for x in ttd) else "(early)")
 claim("README.md", "real joint: not counted", DT,
       f"In trial {', '.join(str(t['n']) for t in tr_ if t['onset_ms'] is None)} the recording shows no onset")
-claim("README.md", "real joint: glance", DT,
-      f"the AI caught {len(ttd)} of {len(seen)} obstructions the recording confirms**, {min(ttd):.0f}-{max(ttd):.0f} ms after onset, "
-      f"with 0 false alarms in {dt['clean_s']:.0f} s")
 claim("README.md", "real joint: no advice refused", DT,
       "loopd refused none of the advisor's advice in this run" if not dt["refused"] else "(refused)")
 _m, _mk, _a, _ad, _rows = detect_trials.load(R + DT_CLEAN)
@@ -564,6 +561,102 @@ _hi = [r["pos"] - r["ref"] for r in detect_trials.between(_rows, _mk["clean_star
        if r["oe"] == 0 and r["cur"] is not None and r["cur"] >= 400]
 claim("README.md", "real joint: reading high under current", DT_CLEAN,
       f"still reads {statistics.median(_hi) / 1000:.1f} degrees high at 400 mA and more (median, clean phase")
+
+# Second servo (Dec 11): hand trials, the other hand runs, and the ten-minute runs with no hand.
+DT2 = "detect-qnx-real-20261211-224358.log"
+d2 = detect_trials.analyse(R + DT2)
+t2 = d2["trials"]
+held2 = [t for t in t2 if t["alarm"] and t["advice"] == "HOLD" and t["loopd"] == "ok"]
+kinds2 = {k: sum(t["alarm"] == k for t in held2) for k in ("obstruction", "stall")}
+seen2 = [t for t in t2 if t["onset_ms"] is not None]
+ttd2 = [t["t_det_ms"] for t in seen2 if t["t_det_ms"] is not None]
+sps2 = [t["sp_after_mdeg"] / 1000 for t in seen2 if t["sp_after_mdeg"] is not None]
+claim("README.md", "real joint 2: clean phase", DT2,
+      f"No hand: 0 false alarms in {d2['clean_s']:.0f} s." if not d2["false_alarms"] else "(false alarms)")
+claim("README.md", "real joint 2: alarm and HOLD in every trial", DT2,
+      f"in all {len(held2)} of {len(t2)} trials the advisor raised an alarm (`obstruction` {kinds2['obstruction']}, "
+      f"`stall` {kinds2['stall']}) and sent `HOLD`, and loopd took it")
+claim("README.md", "real joint 2: detection", DT2,
+      f"The onset threshold was {d2['thr_mdeg'] / 1000:.1f} degrees. The recording shows that onset in {len(seen2)} trials; "
+      f"the advisor caught {len(ttd2)} of {len(seen2)}, {min(ttd2):.0f} to {max(ttd2):.0f} ms after that onset "
+      f"(median {statistics.median(ttd2):.0f} ms), and the loop's target became where the arm was, "
+      f"{min(sps2):.1f} to {max(sps2):.1f} degrees, instead of 140" if all(x >= 0 for x in ttd2) else "(early)")
+_m2, _mk2, _a2, _ad2, _r2 = detect_trials.load(R + DT2)
+
+
+def _longest_run(rows, thr):
+    best, start = 0, None
+    for r in rows:
+        if r["oe"] == 0 and r["ref"] - r["pos"] > thr:
+            start = start or r["t"]
+            best = max(best, r["t"] - start)
+        else:
+            start = None
+    return best
+
+
+_none2 = [t["n"] for t in t2 if t["onset_ms"] is None]
+_runs2 = [_longest_run(detect_trials.between(_r2, _mk2[f"move_{n}"], _mk2[f"release_{n}"]), d2["thr_mdeg"]) for n in _none2]
+claim("README.md", "real joint 2: not counted", DT2,
+      f"In trials {', '.join(map(str, _none2))} the arm lagged by more than the threshold for at most "
+      f"{max(_runs2) / 1e6:.0f} ms at a time")
+claim("README.md", "real joint 2: no advice refused", DT2,
+      "- loopd refused none of the advisor's advice in this run." if not d2["refused"] else "(refused)")
+DT2A = "detect-qnx-real-20261211-223104.log"
+d2a = detect_trials.analyse(R + DT2A)
+_m, _mka, _a, _ad, _ra = detect_trials.load(R + DT2A)
+_none_a = [t["n"] for t in d2a["trials"] if t["onset_ms"] is None]
+_far = [n for n in _none_a if max(r["pos"] for r in detect_trials.between(_ra, _mka[f"move_{n}"], _mka[f"release_{n}"])) >= 130000]
+_seen_a = [t for t in d2a["trials"] if t["onset_ms"] is not None and t["t_det_ms"] is not None]
+claim("README.md", "real joint 2: obstacle too far", DT2A,
+      f"so in {len(_far)} trials the arm reached 130 degrees or more and the recording shows no onset (the advisor caught the "
+      f"{len(_seen_a)} trial it shows)" if len(_far) == len(_none_a) else "(mixed)")
+DT2B = "detect-qnx-real-20261211-223850.log"
+d2b = detect_trials.analyse(R + DT2B)
+_sb = [t for t in d2b["trials"] if t["onset_ms"] is not None]
+claim("README.md", "real joint 2: check trial", DT2B,
+      f"a single trial to check where the obstacle sat (caught, {sum(t['t_det_ms'] is not None for t in _sb)} of {len(_sb)})")
+
+NOHAND = [("detect-qnx-real-20261211-173507.log", "first, worn"),
+          ("detect-qnx-real-20261211-185047.log", "second, horn first fitted"),
+          ("detect-qnx-real-20261211-205024.log", "second, horn re-seated and recalibrated (the trials above)")]
+_pl = []
+for f, servo in NOHAND:
+    dn = detect_trials.analyse(R + f)
+    fa = dn["false_alarms"]
+    kinds = {}
+    for e in fa:
+        kinds[e["alarm"]] = kinds.get(e["alarm"], 0) + 1
+    if len(kinds) == 1:
+        kt = f"(`{next(iter(kinds))}`)"
+    else:
+        kt = "(" + ", ".join(f"{v} `{k}`" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])) + ")"
+    claim("README.md", f"no hand: {f}", f, f"| {servo} | {dn['clean_s']:.0f} s | {len(fa)} {kt} |")
+    if servo.startswith("second"):
+        _pl += fa
+claim("README.md", "no hand: second servo's power_lost", [f for f, _ in NOHAND[1:]],
+      f"The second servo's {len(_pl)} came on slow moves between {min(e['pos_deg'] for e in _pl):.1f} and "
+      f"{max(e['pos_deg'] for e in _pl):.1f} degrees, at {min(e['current_ma'] for e in _pl):.1f} to "
+      f"{max(e['current_ma'] for e in _pl):.1f} mA" if all(e["alarm"] == "power_lost" for e in _pl) else "(other)")
+
+
+def _hold_p90(f, ref_mdeg):
+    m, mk, a, ad, rows = detect_trials.load(R + f)
+    v = sorted(r["cur"] for r in detect_trials.between(rows, mk["clean_start"], mk["clean_end"])
+               if r["oe"] == 0 and r["cur"] is not None and r["ref"] == ref_mdeg)
+    return v[int(0.9 * len(v))]
+
+
+claim("README.md", "worn servo: holding current", [NOHAND[0][0], DT_CLEAN],
+      f"holding still at 90 degrees it drew {_hold_p90(NOHAND[0][0], 90000)} mA (90th percentile), where it drew "
+      f"{_hold_p90(DT_CLEAN, 90000)} mA on Dec 10")
+claim("README.md", "second servo: holding current", NOHAND[2][0],
+      f"The second servo draws {_hold_p90(NOHAND[2][0], 90000)} mA there.")
+claim("README.md", "real joint: glance", [DT2, DT, NOHAND[2][0]],
+      f"5 of 5 on the second servo ({min(ttd2):.0f}-{max(ttd2):.0f} ms after onset) and {len(ttd)} of {len(seen)} on the first; "
+      f"the loop took every `HOLD` it sent. With no hand for ten minutes it raised "
+      f"{len(detect_trials.analyse(R + NOHAND[2][0])['false_alarms'])} false alarm (`power_lost`, on a slow move)"
+      if len(ttd2) == len(seen2) == 5 and len(ttd) == len(seen) and not d2["refused"] and not dt["refused"] else "(glance)")
 
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [

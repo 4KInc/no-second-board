@@ -192,9 +192,22 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | README.md | real joint: clean phase | `detect-qnx-real-20261211-003737.log` | `0 false alarms in 101 s` |
 | README.md | real joint: alarm and HOLD in every trial | `detect-qnx-real-20261211-003737.log` | `in all 10 of 10 trials the advisor raised `obstruction` and sent `HOLD`, and loopd took it` |
 | README.md | real joint: setpoint after HOLD | `detect-qnx-real-20261211-003737.log` | `the loop's target became where the arm was, 63.5 to 80.5 degrees, instead of 140` |
-| README.md | real joint: onset threshold | `detect-qnx-real-20261211-003737.log` | `lags its reference by more than the clean phase's worst lag (4.9 degrees) for 20 ms` |
+| README.md | real joint: onset threshold | `detect-qnx-real-20261211-003737.log` | `With the onset threshold at the clean phase's worst lag (4.9 degrees) for 20 ms` |
 | README.md | real joint: detection | `detect-qnx-real-20261211-003737.log` | `in 9 trials; the advisor caught 9 of 9, 17 to 134 ms after that onset (median 94 ms)` |
 | README.md | real joint: not counted | `detect-qnx-real-20261211-003737.log` | `In trial 4 the recording shows no onset` |
-| README.md | real joint: glance | `detect-qnx-real-20261211-003737.log` | `the AI caught 9 of 9 obstructions the recording confirms**, 17-134 ms after onset, with 0 ` |
 | README.md | real joint: no advice refused | `detect-qnx-real-20261211-003737.log` | `loopd refused none of the advisor's advice in this run` |
 | README.md | real joint: reading high under current | `detect-qnx-real-20261210-230409.log` | `still reads 4.9 degrees high at 400 mA and more (median, clean phase` |
+| README.md | real joint 2: clean phase | `detect-qnx-real-20261211-224358.log` | `No hand: 0 false alarms in 50 s.` |
+| README.md | real joint 2: alarm and HOLD in every trial | `detect-qnx-real-20261211-224358.log` | `in all 10 of 10 trials the advisor raised an alarm (`obstruction` 8, `stall` 2) and sent `` |
+| README.md | real joint 2: detection | `detect-qnx-real-20261211-224358.log` | `The onset threshold was 8.5 degrees. The recording shows that onset in 5 trials; the advis` |
+| README.md | real joint 2: not counted | `detect-qnx-real-20261211-224358.log` | `In trials 1, 2, 3, 6, 10 the arm lagged by more than the threshold for at most 9 ms at a t` |
+| README.md | real joint 2: no advice refused | `detect-qnx-real-20261211-224358.log` | `- loopd refused none of the advisor's advice in this run.` |
+| README.md | real joint 2: obstacle too far | `detect-qnx-real-20261211-223104.log` | `so in 9 trials the arm reached 130 degrees or more and the recording shows no onset (the a` |
+| README.md | real joint 2: check trial | `detect-qnx-real-20261211-223850.log` | `a single trial to check where the obstacle sat (caught, 1 of 1)` |
+| README.md | no hand: detect-qnx-real-20261211-173507.log | `detect-qnx-real-20261211-173507.log` | `first, worn / 600 s / 12 (11 `obstruction`, 1 `power_lost`)` |
+| README.md | no hand: detect-qnx-real-20261211-185047.log | `detect-qnx-real-20261211-185047.log` | `second, horn first fitted / 600 s / 2 (`power_lost`)` |
+| README.md | no hand: detect-qnx-real-20261211-205024.log | `detect-qnx-real-20261211-205024.log` | `second, horn re-seated and recalibrated (the trials above) / 599 s / 1 (`power_lost`)` |
+| README.md | no hand: second servo's power_lost | `detect-qnx-real-20261211-185047.log`, `detect-qnx-real-20261211-205024.log` | `The second servo's 3 came on slow moves between 41.5 and 57.9 degrees, at 9.8 to 14.3 mA` |
+| README.md | worn servo: holding current | `detect-qnx-real-20261211-173507.log`, `detect-qnx-real-20261210-230409.log` | `holding still at 90 degrees it drew 358 mA (90th percentile), where it drew 8 mA on Dec 10` |
+| README.md | second servo: holding current | `detect-qnx-real-20261211-205024.log` | `The second servo draws 8 mA there.` |
+| README.md | real joint: glance | `detect-qnx-real-20261211-224358.log`, `detect-qnx-real-20261211-003737.log`, `detect-qnx-real-20261211-205024.log` | `5 of 5 on the second servo (17-38 ms after onset) and 9 of 9 on the first; the loop took e` |

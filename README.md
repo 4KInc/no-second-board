@@ -9,7 +9,7 @@ QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not ce
 > - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**; the same on the [real joint](#fault-campaign-on-the-real-joint-qnx-80), where a crashed or frozen I2C bus driver is restarted without cutting the outputs.
 > - **Outputs cut in exactly the 20 faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's time to safe within 2 us.
 > - **A real language model generating text beside the loop: 0 missed** in three 300 s windows.
-> - **On the real joint, held back by hand: the AI caught 9 of 9 obstructions the recording confirms**, 17-134 ms after onset, with 0 false alarms in 101 s; the loop took every `HOLD` it sent ([below](#the-ai-on-the-real-joint-qnx-80)).
+> - **On the real joint, held back by hand: the AI caught every obstruction the recording confirms**, 5 of 5 on the second servo (17-38 ms after onset) and 9 of 9 on the first; the loop took every `HOLD` it sent. With no hand for ten minutes it raised 1 false alarm (`power_lost`, on a slow move) ([below](#the-ai-on-the-real-joint-qnx-80)).
 > - **The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get, which QNX caps at the AI's own (FIFO 20); 15 of its 17 probe attempts refused, the other 2 (its own priority, and moving onto core 3) allowed by design.
 > - **Honest comparison**, same board, bootloader and clock: tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (83 us against QNX's 177 us) and at idle (worst 8 against 27 us); idle p99 is close (4 us on QNX, 5 us on Linux). What Linux cannot do is run the I2C bus driver as a process you can crash and restart.
 
@@ -42,11 +42,36 @@ The assessor is asking for non-interference in the IEC 61508 sense (part 3, Anne
 
 The joint is a feedback servo on the bench ([docs/wiring.md](docs/wiring.md)): the loop drives it through the PCA9685, reads its angle from the servo's own pot through the ADS1115 and its current through the INA219. The advisor learns how much current each angle normally draws, then watches for the arm pushing against something.
 
-[`scripts/target/detect-trials.sh`](scripts/target/detect-trials.sh) first runs the arm through holds and ramps with no hand near it, then 10 times moves it from 40 to 140 degrees while the operator holds it back by hand at about 100. [`tools/detect_trials.py`](tools/detect_trials.py) reads the advisor's log and the 1 kHz recording of the joint ([`results/detect-qnx-real-20261211-003737.log`](results/detect-qnx-real-20261211-003737.log) and the `.csv` beside it):
+[`scripts/target/detect-trials.sh`](scripts/target/detect-trials.sh) first runs the arm through holds and ramps with no hand near it, then 10 times moves it from 40 to 140 degrees while the operator holds something in its path by hand at about 100. [`tools/detect_trials.py`](tools/detect_trials.py) reads the advisor's log and the 1 kHz recording of the joint. Time to detect needs an onset that does not come from the advisor: the first moment the recording shows the arm held back, i.e. it lags its reference by more than the clean phase's worst lag for 20 ms. A trial with no such onset is not counted either way.
+
+The joint has had two servos: the first wore out on Dec 11 (below), and the numbers here are from the second, recalibrated after it was fitted.
+
+**Held back by hand, second servo** (Dec 11, [`results/detect-qnx-real-20261211-224358.log`](results/detect-qnx-real-20261211-224358.log) and the `.csv` beside it):
+
+- No hand: 0 false alarms in 50 s.
+- With a hand: in all 10 of 10 trials the advisor raised an alarm (`obstruction` 8, `stall` 2) and sent `HOLD`, and loopd took it.
+- The onset threshold was 8.5 degrees. The recording shows that onset in 5 trials; the advisor caught 5 of 5, 17 to 38 ms after that onset (median 23 ms), and the loop's target became where the arm was, 89.7 to 96.5 degrees, instead of 140.
+- In trials 1, 2, 3, 6, 10 the arm lagged by more than the threshold for at most 9 ms at a time, so the recording shows no onset and they are not counted.
+- loopd refused none of the advisor's advice in this run.
+
+Two other runs with a hand are kept: in [`detect-qnx-real-20261211-223104.log`](results/detect-qnx-real-20261211-223104.log) the obstacle sat too far along the arm's path, so in 9 trials the arm reached 130 degrees or more and the recording shows no onset (the advisor caught the 1 trial it shows); [`detect-qnx-real-20261211-223850.log`](results/detect-qnx-real-20261211-223850.log) is a single trial to check where the obstacle sat (caught, 1 of 1).
+
+**Ten minutes with no hand.** The same holds and ramps, 12 rounds:
+
+| Run | Servo | Clean phase | False alarms |
+|---|---|---:|---|
+| [`detect-qnx-real-20261211-173507.log`](results/detect-qnx-real-20261211-173507.log) | first, worn | 600 s | 12 (11 `obstruction`, 1 `power_lost`) |
+| [`detect-qnx-real-20261211-185047.log`](results/detect-qnx-real-20261211-185047.log) | second, horn first fitted | 600 s | 2 (`power_lost`) |
+| [`detect-qnx-real-20261211-205024.log`](results/detect-qnx-real-20261211-205024.log) | second, horn re-seated and recalibrated (the trials above) | 599 s | 1 (`power_lost`) |
+
+- The first servo had worn: holding still at 90 degrees it drew 358 mA (90th percentile), where it drew 8 mA on Dec 10 ([`detect-qnx-real-20261210-230409.log`](results/detect-qnx-real-20261210-230409.log)), and the advisor flagged that current as an obstruction. The second servo draws 8 mA there.
+- `power_lost` is raised when the joint should be working (moving, or 3 degrees or more from its reference) but draws under 15 mA. The second servo's 3 came on slow moves between 41.5 and 57.9 degrees, at 9.8 to 14.3 mA. They are reported as they are; the threshold has not been changed to hide them.
+
+**Held back by hand, first servo** (Dec 11 00:37, before it wore, with its own calibration; [`results/detect-qnx-real-20261211-003737.log`](results/detect-qnx-real-20261211-003737.log)):
 
 - No hand: 0 false alarms in 101 s.
 - With a hand: in all 10 of 10 trials the advisor raised `obstruction` and sent `HOLD`, and loopd took it. Each time the loop's target became where the arm was, 63.5 to 80.5 degrees, instead of 140.
-- Time to detect needs an onset that does not come from the advisor: the first moment the recording shows the arm held back, i.e. it lags its reference by more than the clean phase's worst lag (4.9 degrees) for 20 ms. The recording shows that onset in 9 trials; the advisor caught 9 of 9, 17 to 134 ms after that onset (median 94 ms).
+- With the onset threshold at the clean phase's worst lag (4.9 degrees) for 20 ms, the recording shows that onset in 9 trials; the advisor caught 9 of 9, 17 to 134 ms after that onset (median 94 ms).
 - In trial 4 the recording shows no onset, so it is not counted. The angle reading runs high while the servo draws current, which can hide the lag: the motor and the pot share the servo's ground wire. Measuring the pot against the servo's own ground on the breadboard halved that, but the angle still reads 4.9 degrees high at 400 mA and more (median, clean phase, [`results/detect-qnx-real-20261210-230409.log`](results/detect-qnx-real-20261210-230409.log)); the rest is inside the servo's cable.
 - loopd refused none of the advisor's advice in this run.
 
