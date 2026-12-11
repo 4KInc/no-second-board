@@ -1,0 +1,20 @@
+os QNX 8.0.0
+servo real
+trials 0
+clean_rounds 12
+# == clean: no hand on the joint, please (12 round(s), about 840 s)
+mark clean_start 40253987960074
+mark clean_end 40853992568019
+# == trials: put a hand in the joint's path when asked, let go when asked
+mark end 40857032584685
+== jointrec
+jointrec: 490827 samples recorded, 16454 skipped between polls
+== advisor
+{"event": "raised", "alarm": "power_lost", "t_ns": 40568013013704, "t_s": 326.0, "pos_deg": 57.9, "current_ma": 10.4, "expected_ma": 30.9, "z": -0.5, "cell": 16, "global_model": false}
+{"event": "cleared", "alarm": "power_lost", "t_ns": 40569313005037, "t_s": 327.3, "pos_deg": 79.4, "current_ma": 56.6, "expected_ma": 62.0, "z": -0.1, "cell": 22, "global_model": false}
+{"event": "raised", "alarm": "power_lost", "t_ns": 40780443028907, "t_s": 538.5, "pos_deg": 41.5, "current_ma": 14.3, "expected_ma": 38.2, "z": -0.4, "cell": 14, "global_model": false}
+{"event": "cleared", "alarm": "power_lost", "t_ns": 40781543005333, "t_s": 539.6, "pos_deg": 29.3, "current_ma": 5.6, "expected_ma": 13.3, "z": -0.4, "cell": 6, "global_model": true}
+== advise
+{"holds":0,"backoffs":0,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":0},"episode":false,"anchor_mdeg":0,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== loop
+cycles 386916  missed 0  degraded 0  outputs ON (none, trips 0, arms 1)  wake max 497 us p99 13 us  work max 24 us  sample age 943 us  sp 90.000 ref 90.000 pos 90.106 deg  5 mA
