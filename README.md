@@ -6,7 +6,7 @@ QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not ce
 
 > **Results at a glance** (QNX 8.0, Raspberry Pi 5, fake servo unless marked real joint; every figure from a file in [`results/`](results/))
 > - **8 hours under memory load: 0 missed deadlines in 14,400,127 cycles** of the 500 Hz loop.
-> - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**; the same on the [real joint](#fault-campaign-on-the-real-joint-qnx-80), where the I2C faults also cut the outputs.
+> - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**; the same on the [real joint](#fault-campaign-on-the-real-joint-qnx-80), where a crashed or frozen I2C bus driver is restarted without cutting the outputs.
 > - **Outputs cut in exactly the 20 faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's time to safe within 2 us.
 > - **A real language model generating text beside the loop: 0 missed** in three 300 s windows.
 > - **On the real joint, held back by hand: the AI caught 9 of 9 obstructions the recording confirms**, 17-134 ms after onset, with 0 false alarms in 101 s; the loop took every `HOLD` it sent ([below](#the-ai-on-the-real-joint-qnx-80)).
@@ -31,7 +31,7 @@ The assessor is asking for non-interference in the IEC 61508 sense (part 3, Anne
 |---|---|---|---|
 | **Timing:** the AI crashes, hangs or spins at the highest priority it can get | the loop runs at priority 80; the AI is non-root, held to priorities 1-20 (its own) by a locked procmgr ability, with a CPU budget | [containment test](scripts/target/containment-test.sh): crash, freeze, runaway, probe | 0 missed, 0 trips in 6 windows of 60 s; p99 wake-up 4 us in every window, with and without a fault |
 | **Timing:** the drivers around the loop crash or hang (I2C bus, GPIO, joint driver) | each is an ordinary process, restarted by our own SLM instance | [fault campaign](scripts/target/fault-campaign.sh) | 50 driver faults, 0 missed deadlines |
-| **Timing, seen from outside the OS** | the same fault campaign, recorded by a logic analyzer on the loop's timing pin, the fault marker and OE | [capture](scripts/e2-capture.sh), [`tools/e2.py`](tools/e2.py) | 80 faults: outputs cut in exactly the 20 the Pi logged, time to safe within 2 us of the Pi's own figure; at most 2.04 ms between loop cycles in the 70 faults the loop survived. On the real joint: 40 of 40 cuts as logged, 0 servo pulses while the outputs were off |
+| **Timing, seen from outside the OS** | the same fault campaign, recorded by a logic analyzer on the loop's timing pin, the fault marker and OE | [capture](scripts/e2-capture.sh), [`tools/e2.py`](tools/e2.py) | 80 faults: outputs cut in exactly the 20 the Pi logged, time to safe within 2 us of the Pi's own figure; at most 2.04 ms between loop cycles in the 70 faults the loop survived. On the real joint: 20 of 20 cuts as logged; no servo pulse while the outputs were off (one 0.5 us blip) |
 | **Memory:** the AI writes to the loop's shared memory or maps the hardware registers | read-only mappings, its own uid, abilities denied and locked | sandbox probe: each forbidden action and the exact error it got | 15 of 17 refused, each with its exact error; the other 2 (FIFO 20, its own priority, and moving onto core 3) are allowed by design and cost the loop nothing measurable |
 | **Information:** the AI sends bad or too many commands | its only output is `HOLD` or a `BACKOFF` of at most 5 degrees, through loopd, rate-limited | [access test](scripts/target/access-test.sh) | 28 of 28 access checks and 8 of 8 command-limit checks as specified; a burst of 30 requests: 3 accepted, 27 `EAGAIN` |
 | **Information:** a language model that explains the joint's state to the operator | no command rights at all: its group is accepted by no loopd node | containment test with the explainer: crash, freeze, runaway, probe | 0 missed, 0 trips in 6 windows; `HOLD` refused with `EACCES` |
@@ -56,33 +56,34 @@ An earlier run, [`detect-qnx-real-20261211-002242.log`](results/detect-qnx-real-
 
 80 scripted faults (10 rounds of 8) while the loop runs armed, with the arm live on the servo, one at a time, each marked on the marker pin. A crash is `SIGSEGV`, a kill `SIGKILL`; a freeze is `SIGSTOP` held 500 ms and then ended with `SIGKILL` (nothing restarts a hung process by itself). Our own SLM instance restarts whatever died, including the AI advisor. [`scripts/target/fault-campaign.sh`](scripts/target/fault-campaign.sh) runs it. The same campaign on the fake servo, its table and its logic-analyzer capture: [docs/faults-fake-servo.md](docs/faults-fake-servo.md).
 
-Dec 11, the arm holding at 90 degrees ([`results/faults-qnx-real-20261211-003217.json`](results/faults-qnx-real-20261211-003217.json), `python3 tools/faults.py <file>`): 0 missed deadlines in the 70 faults the loop survived; the advisor came back sandboxed at all 20 of its restarts.
+Dec 11, the arm holding at 90 degrees, recorded by the logic analyzer below ([`results/faults-qnx-real-20261211-163713.json`](results/faults-qnx-real-20261211-163713.json), `python3 tools/faults.py <file>`): 0 missed deadlines in the 70 faults the loop survived; the advisor came back sandboxed at all 20 of its restarts.
 
 | Fault | Injected | Loop missed deadlines | Outputs cut (trip reason) | Time to safe, ms (median / max) | Recovery, ms (median / max) | Not measured |
 |---|---:|---:|---|---:|---:|---:|
-| jointd crash | 10 | 0 | 0 of 10 | - | 3.8 / 4.2 | 0 |
-| jointd freeze | 10 | 0 | 10 of 10 (loop requested safe) | 52.6 / 53.9 | 4.2 / 4.3 | 0 |
-| i2c-dwc-rpi5 crash | 10 | 0 | 10 of 10 (loop requested safe) | 52.4 / 53.6 | 3.5 / 3.8 | 0 |
-| i2c-dwc-rpi5 freeze | 10 | 0 | 10 of 10 (loop requested safe) | 63.7 / 76.6 | 1.0 / 1.0 | 0 |
-| rpi_gpio crash | 10 | 0 | 0 of 10 | - | 3.7 / 3.9 | 0 |
-| control_loop kill | 10 | n/a (the loop itself was killed) | 10 of 10 (heartbeat lost) | 6.6 / 7.2 | 3.5 / 3.9 | 0 |
-| ai_advisor crash | 10 | 0 | 0 of 10 | - | 7.0 / 8.3 | 0 |
-| ai_advisor freeze | 10 | 0 | 0 of 10 | - | 7.2 / 9.2 | 0 |
+| jointd crash | 10 | 0 | 0 of 10 | - | 3.3 / 4.1 | 0 |
+| jointd freeze | 10 | 0 | 10 of 10 (loop requested safe) | 52.9 / 53.7 | 2.1 / 2.1 | 0 |
+| i2c-dwc-rpi5 crash | 10 | 0 | 0 of 10 | - | 3.8 / 4.0 | 0 |
+| i2c-dwc-rpi5 freeze | 10 | 0 | 0 of 10 | - | 1.0 / 1.0 | 0 |
+| rpi_gpio crash | 10 | 0 | 0 of 10 | - | 3.2 / 3.6 | 0 |
+| control_loop kill | 10 | n/a (the loop itself was killed) | 10 of 10 (heartbeat lost) | 6.5 / 7.1 | 2.5 / 3.4 | 0 |
+| ai_advisor crash | 10 | 0 | 0 of 10 | - | 4.8 / 5.1 | 0 |
+| ai_advisor freeze | 10 | 0 | 0 of 10 | - | 5.1 / 5.2 | 0 |
 
-- What the real joint changes: the I2C bus driver now carries the joint's angle and current. When it crashes or freezes, the joint driver's samples stop, and the loop holds its last command and asks for safe outputs once 25 in a row are missing (50 ms). The time to safe is that rule at work, not a missed deadline: the loop kept every one.
-- The AI advisor's crash and freeze still leave the loop untouched: 0 missed, outputs never cut.
+- The I2C bus driver carries the joint's angle and current, and it is an ordinary process: crashed or frozen, it is restarted in a few milliseconds and the joint never stops. The joint driver retries on every sample while the bus driver is gone, and our SLM starts the bus driver through [`i2c_recover`](src/i2c_recover_main.c): a driver killed mid-transfer leaves the Pi 5's I2C controller enabled with the transfer still open, and the next driver cannot disable it and never comes up. `i2c_recover` aborts and disables the controller first, as Linux's DesignWare driver does, then starts the driver. Its log ([`results/i2c-recover-qnx-real-20261211-163553.log`](results/i2c-recover-qnx-real-20261211-163553.log)), over the 40 bus-driver starts after a fault in an I2C-only run and this campaign: the controller was still busy at 32 and was freed every time; the bus lines were never held low.
+- Before that fix (Dec 11, [`results/faults-qnx-real-20261211-003217.json`](results/faults-qnx-real-20261211-003217.json)), the I2C faults cut the outputs in 20 of 20, with 0 missed: the joint driver waited 100 ms before reconnecting, so its samples stopped long enough for the loop's 50 ms rule (25 missing samples in a row) to ask for safe outputs.
+- A frozen joint driver still cuts the outputs by that rule (about 53 ms): the loop holds its last command and keeps every deadline. The AI advisor's crash and freeze leave the loop untouched: 0 missed, outputs never cut.
 
 ### Seen from outside the OS
 
 A logic analyzer at 2 MHz records the loop's timing pin (high while a cycle works), the fault marker (toggled at the instant of each fault), OE (high = outputs off) and the servo's own pulse, the PCA9685's channel 0 output. [`tools/e2.py`](tools/e2.py) matches each marker edge to the Pi's own record of that fault and reads time to safe as marker edge to OE edge, on the analyzer's clock, not the Pi's. The first capture, on the fake servo without the servo pulse, is in [docs/faults-fake-servo.md](docs/faults-fake-servo.md#seen-from-outside-the-os).
 
-The real-joint campaign run again under the analyzer (Dec 11; `results/faults-qnx-real-20261211-004905.json` and `results/e2-qnx-real-20261211-004905.vcd.gz`, 400 s; `python3 tools/e2.py <capture> <campaign file>`):
+The campaign above, under the analyzer (`results/e2-qnx-real-20261211-163713.vcd.gz`, 400 s; `python3 tools/e2.py <capture> <campaign file>`):
 
-- 80 faults: outputs cut in exactly the 40 the Pi logged, time to safe within 3 us of the Pi's own figure; at most 2.05 ms between loop cycles in the 70 faults the loop survived
-- Time to safe on the analyzer, median / max: joint-driver freeze 51.877 / 53.590 ms; I2C driver crash 53.041 / 53.482 ms; I2C driver freeze 74.498 / 75.476 ms; loop kill 6.623 / 6.972 ms.
-- 0 servo pulses started while the outputs were off, in all 40 cuts: when OE goes high, the servo gets no signal.
-- In the 40 faults that did not cut the outputs (joint-driver crash, GPIO manager crash, AI crash and freeze), the longest gap between two servo pulses was 19.07 ms (pulses are set to 50 Hz): the servo never lost its signal.
-- The analyzer's clock runs -5.8 ppm against the Pi's; after a straight-line fit every marker edge lies within 1 us of the time the Pi recorded for that fault.
+- 80 faults: outputs cut in exactly the 20 the Pi logged, time to safe within 3 us of the Pi's own figure; at most 2.04 ms between loop cycles in the 70 faults the loop survived
+- Time to safe on the analyzer, median / max: joint-driver freeze 52.942 / 53.741 ms; loop kill 6.544 / 7.061 ms.
+- In the 60 faults that did not cut the outputs (I2C driver crash and freeze, joint-driver crash, GPIO manager crash, AI crash and freeze), the longest gap between two servo pulses was 19.09 ms (pulses are set to 50 Hz): the servo never lost its signal, including while the I2C bus driver was dead.
+- In the 20 cuts the analyzer saw 1 rising edge on the servo line while the outputs were off: a single sample, high for 0.5 us, in the last loop kill (a servo pulse is about 1.4 ms). No servo pulse reached the servo while the outputs were off. We count it rather than filter it; the earlier capture of the same campaign (`results/e2-qnx-real-20261211-004905.vcd.gz`, before the bus fix) had none in its 40 cuts.
+- The analyzer's clock runs -6.1 ppm against the Pi's; after a straight-line fit every marker edge lies within 1 us of the time the Pi recorded for that fault.
 
 ## Same Pi, Two Kernels: QNX vs PREEMPT_RT
 

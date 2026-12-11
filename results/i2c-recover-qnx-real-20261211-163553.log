@@ -1,0 +1,144 @@
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32156.859 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32159.351 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32162.420 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32164.904 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller at 0x1f00074000: already disabled
+i2c_recover: 32167.968 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller at 0x1f00074000: already disabled
+i2c_recover: 32170.454 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32173.521 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32176.004 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller at 0x1f00074000: already disabled
+i2c_recover: 32179.075 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32181.557 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32184.620 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller at 0x1f00074000: already disabled
+i2c_recover: 32187.110 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller at 0x1f00074000: already disabled
+i2c_recover: 32190.182 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32192.660 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32195.728 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller at 0x1f00074000: already disabled
+i2c_recover: 32198.210 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32201.279 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32203.763 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32206.829 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32209.310 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32242.143 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32244.624 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32263.261 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller at 0x1f00074000: already disabled
+i2c_recover: 32265.747 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32284.414 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32286.901 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32305.547 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32308.034 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32326.708 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32329.192 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32347.822 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller at 0x1f00074000: already disabled
+i2c_recover: 32350.304 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32368.946 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32371.428 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32390.074 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32392.561 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32411.192 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32413.671 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32432.313 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)
+i2c_recover: controller before: ENABLE 0x1 STATUS 0xe ENABLE_STATUS 0x1 RAW_INTR 0x710 TX_ABRT 0x0
+i2c_recover: controller after: ENABLE 0x0 STATUS 0x6 ENABLE_STATUS 0x0 RAW_INTR 0x0 TX_ABRT 0x10000
+i2c_recover: controller at 0x1f00074000: was enabled: aborted and disabled
+i2c_recover: 32434.799 s GPIO2/GPIO3: bus idle, nothing sent (0 clocks)

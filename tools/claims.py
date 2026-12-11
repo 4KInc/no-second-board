@@ -155,30 +155,59 @@ claim("docs/faults-fake-servo.md", "outside the OS: clock fit", [E2_CAP, E2_RUN]
       f"runs {e2s['ppm']:.1f} ppm against the Pi's; after a straight-line fit every marker edge lies within {e2s['marker_resid_us']:.0f} us")
 
 # --- README: outside the OS, real joint (fourth channel: the servo pulse)
-E2R_CAP, E2R_RUN = "e2-qnx-real-20261211-004905.vcd.gz", "faults-qnx-real-20261211-004905.json"
+E2R_CAP, E2R_RUN = "e2-qnx-real-20261211-163713.vcd.gz", "faults-qnx-real-20261211-163713.json"
 e2r, e2rs = e2.analyze(R + E2R_CAP, R + E2R_RUN)
 claim("README.md", "outside the OS, real joint: trips, time to safe, cycle gaps", [E2R_CAP, E2R_RUN],
       f"{e2rs['faults']} faults: outputs cut in exactly the {e2rs['trips']} the Pi logged, time to safe within "
       f"{math.ceil(e2rs['max_diff_us'] - 1e-6)} us of the Pi's own figure; at most {e2rs['survived_max_gap_ms']:.2f} ms between loop cycles "
       f"in the {e2rs['survived']} faults the loop survived" if e2rs["trips_agree"] else "(trips disagree)")
 parts = []
-for tg, fl, label in [("jointd", "freeze", "joint-driver freeze"), ("i2c-dwc-rpi5", "crash", "I2C driver crash"),
-                      ("i2c-dwc-rpi5", "freeze", "I2C driver freeze"), ("control_loop", "kill", "loop kill")]:
+for tg, fl, label in [("jointd", "freeze", "joint-driver freeze"), ("control_loop", "kill", "loop kill")]:
     ext = [r["ext_time_to_safe_ms"] for r in e2r if r["target"] == tg and r["fault"] == fl]
     parts.append(f"{label} {statistics.median(ext):.3f} / {max(ext):.3f} ms")
 claim("README.md", "outside the OS, real joint: time to safe per fault", [E2R_CAP, E2R_RUN], "; ".join(parts))
-claim("README.md", "outside the OS, real joint: no pulse while off", [E2R_CAP, E2R_RUN],
-      f"{e2rs['pwm_pulses_while_off']} servo pulses started while the outputs were off, in all {e2rs['pwm_cuts']} cuts"
-      if e2rs["pwm"] and e2rs["pwm_cuts"] == e2rs["trips"] else "(no PWM channel)")
+# Every rising edge on the servo line while OE was high, with the width of the high it starts.
+ev_r, tend_r = e2.parse_vcd(R + E2R_CAP)
+mk_r, d3 = e2.marker_faults(ev_r["D1"]), ev_r["D3"]
+off_w = []
+for i, r in enumerate(e2r):
+    if r.get("pwm_pulses_while_off"):
+        rise = next(t for t, v in ev_r["D2"] if v == 1 and t > mk_r[i])
+        fall = next((t for t, v in ev_r["D2"] if v == 0 and t > rise), tend_r)
+        for j, (t, v) in enumerate(d3[:-1]):
+            if v == 1 and rise < t < fall:
+                off_w.append((d3[j + 1][0] - t) * 1e6)
+RLOG = "i2c-recover-qnx-real-20261211-163553.log"
+rl = open(R + RLOG).read().splitlines()
+starts = [x for x in rl if "GPIO2/GPIO3:" in x]
+claim("README.md", "i2c_recover: controller freed", RLOG,
+      f"over the {len(starts)} bus-driver starts after a fault in an I2C-only run and this campaign: the controller was still busy at "
+      f"{sum('aborted and disabled' in x for x in rl)} and was freed every time; the bus lines were never held low"
+      if all("bus idle" in x for x in starts) and not any("still enabled" in x or "timed out" in x for x in rl) else "(changed)")
+# the servo pulse width (median high time on D3), the cut it came in, the earlier capture
+d3h = sorted((d3[j + 1][0] - t) * 1e3 for j, (t, v) in enumerate(d3[:-1]) if v == 1)
+kills = [i for i, r in enumerate(e2r) if r["target"] == "control_loop"]
+off_i = [i for i, r in enumerate(e2r) if r.get("pwm_pulses_while_off")]
+claim("README.md", "outside the OS, real joint: where, pulse width", [E2R_CAP, E2R_RUN],
+      f"in the last loop kill (a servo pulse is about {statistics.median(d3h):.1f} ms)" if off_i == [kills[-1]] else "(changed)")
+E2R_PRE = ("e2-qnx-real-20261211-004905.vcd.gz", "faults-qnx-real-20261211-004905.json")
+_, e2pre = e2.analyze(R + E2R_PRE[0], R + E2R_PRE[1])
+claim("README.md", "outside the OS, real joint: earlier capture", list(E2R_PRE),
+      f"had none in its {e2pre['pwm_cuts']} cuts" if e2pre["pwm_pulses_while_off"] == 0 else "(changed)")
+claim("README.md", "outside the OS, real joint: pulse while off", [E2R_CAP, E2R_RUN],
+      f"In the {e2rs['pwm_cuts']} cuts the analyzer saw {e2rs['pwm_pulses_while_off']} rising edge on the servo line while the outputs were off: "
+      f"a single sample, high for {max(off_w):.1f} us"
+      if e2rs["pwm"] and e2rs["pwm_cuts"] == e2rs["trips"] and len(off_w) == e2rs["pwm_pulses_while_off"] == 1 else "(changed)")
 kept = sorted({(r["target"], r["fault"]) for r in e2r if not r["sw_tripped"]})
 claim("README.md", "outside the OS, real joint: pulse kept", [E2R_CAP, E2R_RUN],
-      f"In the {e2rs['pwm_kept']} faults that did not cut the outputs (joint-driver crash, GPIO manager crash, AI crash and freeze), "
+      f"In the {e2rs['pwm_kept']} faults that did not cut the outputs (I2C driver crash and freeze, joint-driver crash, GPIO manager crash, AI crash and freeze), "
       f"the longest gap between two servo pulses was {e2rs['pwm_kept_max_gap_ms']:.2f} ms"
-      if kept == [("ai_advisor", "crash"), ("ai_advisor", "freeze"), ("jointd", "crash"), ("rpi_gpio", "crash")] else f"(kept: {kept})")
+      if kept == [("ai_advisor", "crash"), ("ai_advisor", "freeze"), ("i2c-dwc-rpi5", "crash"), ("i2c-dwc-rpi5", "freeze"),
+                  ("jointd", "crash"), ("rpi_gpio", "crash")] else f"(kept: {kept})")
 claim("README.md", "outside the OS, real joint: clock fit", [E2R_CAP, E2R_RUN],
       f"runs {e2rs['ppm']:.1f} ppm against the Pi's; after a straight-line fit every marker edge lies within {e2rs['marker_resid_us']:.0f} us")
 claim("README.md", "assessor table: outside the OS, real joint", [E2R_CAP, E2R_RUN],
-      f"On the real joint: {e2rs['trips']} of {e2rs['pwm_cuts']} cuts as logged, {e2rs['pwm_pulses_while_off']} servo pulses while the outputs were off"
+      f"On the real joint: {e2rs['trips']} of {e2rs['pwm_cuts']} cuts as logged; no servo pulse while the outputs were off (one {max(off_w):.1f} us blip)"
       if e2rs["trips_agree"] else "(trips disagree)")
 
 # --- docs/llm.md: token rate, explainer evaluation, explainer containment
@@ -477,7 +506,7 @@ claim("docs/faults-fake-servo.md", "degraded cycles: 1 ms tick", SP,
       "woken by the same 1 ms clock tick" if any("nsec_inc:000f4240" in l for l in sp_lines) else "(tick)")
 
 # --- README: the same campaign on the real joint
-FAULTS_REAL = "faults-qnx-real-20261211-003217.json"
+FAULTS_REAL = "faults-qnx-real-20261211-163713.json"
 fr = load(FAULTS_REAL)["faults"]
 for target, kind in [("jointd", "crash"), ("jointd", "freeze"), ("i2c-dwc-rpi5", "crash"), ("i2c-dwc-rpi5", "freeze"),
                      ("rpi_gpio", "crash"), ("control_loop", "kill"), ("ai_advisor", "crash"), ("ai_advisor", "freeze")]:
@@ -489,6 +518,11 @@ for target, kind in [("jointd", "crash"), ("jointd", "freeze"), ("i2c-dwc-rpi5",
     tts = med_max([x["time_to_safe_ms"] for x in trips]) if trips else "-"
     claim("README.md", f"real fault: {target} {kind}", FAULTS_REAL,
           f"| {target} {kind} | {len(fs)} | {missed} | {cut} | {tts} | {med_max([x['recovery_ms'] for x in fs])} | 0 |")
+FAULTS_REAL_PRE = "faults-qnx-real-20261211-003217.json"
+pre_i2c = [x for x in load(FAULTS_REAL_PRE)["faults"] if x.get("target") == "i2c-dwc-rpi5"]
+claim("README.md", "real fault: before the bus fix", FAULTS_REAL_PRE,
+      f"the I2C faults cut the outputs in {sum(bool(x['tripped']) for x in pre_i2c)} of {len(pre_i2c)}, with 0 missed"
+      if sum(x["missed"] for x in pre_i2c) == 0 else "(missed)")
 surv_r = [x for x in fr if x.get("target") != "control_loop"]
 sb_r = [e for e in load(FAULTS_REAL).get("advisor_log", []) if e.get("event") == "sandbox"]
 claim("README.md", "real fault: survived, sandbox", FAULTS_REAL,
