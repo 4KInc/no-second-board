@@ -1,6 +1,6 @@
 # Wiring (Raspberry Pi 5, as built)
 
-The bench as wired on Dec 9 2026: one Raspberry Pi 5, three I2C breakouts on a breadboard, a feedback servo
+The bench as wired on Dec 9 2026 (servo feedback rewired Dec 10): one Raspberry Pi 5, three I2C breakouts on a breadboard, a feedback servo
 on its own 5 V supply, and a logic analyzer on the Pi's pins. GPIO numbers are BCM numbers; pin numbers are
 the 40-pin header's.
 
@@ -10,7 +10,7 @@ the 40-pin header's.
 |---|---|
 | Raspberry Pi 5 | runs the control loop (QNX 8.0 card or Raspberry Pi OS card, same board) |
 | PCA9685 16-channel PWM board (Teyleten) | servo PWM on channel 0; its OE pin is the hardware output cut |
-| ADS1115 16-bit ADC (AITIAO) | reads the servo's position (pot wiper) on A0 |
+| ADS1115 16-bit ADC (AITIAO) | reads the servo's position (pot wiper) on A0 against A1 (the servo's ground) |
 | INA219 current sensor (HW-831B) | servo supply current, in series with the + line |
 | Servo with a feedback wire | the joint; its 4th (white) wire is the pot wiper |
 | 5 V 3 A AC/DC adapter (model 0530, centre positive) and a barrel-to-screw-terminal jack | servo power only |
@@ -129,8 +129,9 @@ flowchart LR
 
   SV -->|"white · pot wiper · row 14"| R1["10 kΩ"]
   R1 --> MID(("row 17<br/>wiper / 2"))
-  MID --> R2["10 kΩ"] --> GND["GND · - strip"]
-  MID --> A0["ADS1115 A0<br/>±4.096 V range"]
+  MID --> R2["10 kΩ"] --> SG["servo GND · row 20"]
+  MID --> A0["ADS1115 A0 − A1<br/>±4.096 V range"]
+  SG --> A1["ADS1115 A1"]
 
   classDef pwr fill:#fff3e0,stroke:#e65100,color:#bf360c
   classDef gnd fill:#eceff1,stroke:#455a64,color:#263238
@@ -139,7 +140,7 @@ flowchart LR
   classDef la fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
   class AD,JK,PV,C0V pwr
   class PG,C0G,GND gnd
-  class VP1,VM,A0,R1,R2,MID sens
+  class VP1,VM,A0,A1,R1,R2,MID,SG sens
   class SV,C0P servo
   class LA4 la
 ```
@@ -148,11 +149,16 @@ flowchart LR
 - The INA219's header VIN pins and the PCA9685's header V+ pin are empty; servo power uses the screw terminals.
 - The PCA9685 board joins its terminal GND to its logic GND, so the servo supply, the breakouts and the Pi share one ground.
 - The divider halves the wiper voltage, so the ADS1115 (on 3.3 V; inputs must stay below 3.6 V) is safe whatever
-  the wiper does on a 5 V supply. The ADS1115 reads A0 on its ±4.096 V range; `jointcal` calibrates through the divider.
+  the wiper does on a 5 V supply. The ADS1115 reads A0 − A1 on its ±4.096 V range; `jointcal` calibrates through the divider.
+- The divider's lower end and A1 sit on row 20, the servo's own ground, not on the − strip (since Dec 10). The servo's
+  return current lifts row 20 above the − strip while it pushes; measured against the − strip, the angle read about
+  9.0° high at 400 mA and more (median of the clean phase, results/detect-qnx-real-20261210-222554); against
+  row 20, 4.9° (results/detect-qnx-real-20261210-230409). The rest is in the servo's own cable, where the motor
+  and the pot share the brown wire. `jointd -a 0` still reads A0 against GND.
 
 ## Breadboard
 
-Left-edge strips: + (red line) = 3.3 V from pin 1; - (blue line) = GND from pin 6. All wires are in columns a-d.
+Left-edge strips: + (red line) = 3.3 V from pin 1; - (blue line) = GND from pin 6. All wires are in columns a-d, except ADS1115 A1 (row 20, e).
 Rows 6-7, 9-10, 12-13 and 15-16 are left empty as gaps.
 
 | Row | Signal | a | b | c | d |
@@ -161,15 +167,15 @@ Rows 6-7, 9-10, 12-13 and 15-16 are left empty as gaps.
 | 8 | 🟦 SCL | Pi pin 5 | ADS1115 SCL | PCA9685 SCL | INA219 SCL |
 | 11 | 🟥 OE | Pi pin 11 | PCA9685 OE | 10 kΩ to + strip | analyzer CH3 |
 | 14 | 🟩 feedback | servo white | | 10 kΩ to row 17 | |
-| 17 | 🟩 feedback / 2 | | ADS1115 A0 | 10 kΩ from row 14 | 10 kΩ to - strip |
-| 20 | ⬛ servo GND | PCA9685 ch 0 GND | servo brown | | |
+| 17 | 🟩 feedback / 2 | | ADS1115 A0 | 10 kΩ from row 14 | 10 kΩ to row 20 |
+| 20 | ⬛ servo GND | PCA9685 ch 0 GND | servo brown | | 10 kΩ from row 17 (and ADS1115 A1 in e) |
 | 23 | 🟧 servo V+ | PCA9685 ch 0 V+ | servo red | | |
 | 26 | 🟪 servo PWM | PCA9685 ch 0 PWM | servo orange | analyzer CH4 | |
 
 | Strip | What is plugged in |
 |---|---|
 | + (3.3 V) | Pi pin 1, ADS1115 VDD, PCA9685 VCC, INA219 VCC, OE pull-up |
-| - (GND) | Pi pin 6, ADS1115 GND, ADS1115 ADDR, PCA9685 GND, INA219 GND, the divider's lower 10 kΩ |
+| - (GND) | Pi pin 6, ADS1115 GND, ADS1115 ADDR, PCA9685 GND, INA219 GND |
 
 ## The breakouts' pins
 
@@ -179,7 +185,8 @@ Rows 6-7, 9-10, 12-13 and 15-16 are left empty as gaps.
 | | SDA / SCL | row 5 / row 8 |
 | | ADDR | - strip (address 0x48) |
 | | A0 | row 17, the divider's midpoint |
-| | ALRT, A1-A3 | empty |
+| | A1 | row 20, the servo's ground (A0 is read against it) |
+| | ALRT, A2-A3 | empty |
 | PCA9685 | GND / VCC | - strip / + strip (3.3 V logic) |
 | | SDA / SCL | row 5 / row 8 |
 | | OE | row 11 |
