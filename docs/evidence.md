@@ -26,12 +26,13 @@ Every row of the README's evidence table is filled from these files (QNX 8.0, fa
 
 ## Stated without a results file
 
-Two statements rest on a measurement whose output was not kept. It is true to the record in the commit message, but nothing in `results/` lets you check it:
+Two statements rest on a measurement whose output was not kept. It is true to the record in the commit message, but nothing in `results/` lets you check it. A third is the operator's own report:
 
 | Statement | Recorded in | Fix |
 |---|---|---|
 | Reading `vcgencmd` during the window raised QNX's idle worst wake-up from 24-29 us to 50-53 us | commit `1152a06` message | none planned: the harness no longer reads during the window, which is the point of the statement |
 | A non-root process can neither set nor widen its priority subrange (`EPERM`), which is why the sandbox sets it while still root | commit `a44d2a9` message (bench probe on QNX 8.0, Dec 9) | could be kept as a results file by re-running the probe |
+| The operator skipped trial 2 of the real-joint obstruction trials | the operator, Dec 11 | the advisor's log agrees as far as it can: no alarm and no advice in trial 2 |
 
 The fault campaign's "sandboxed at every start" is now backed: since E3 the campaign saves the advisor's own sandbox reports in its results file (20 of 20 in `faults-qnx-fake-20261206-223156.json`).
 
@@ -165,3 +166,11 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | README.md | degraded cycles: cause | `staleprobe-qnx-20261209-080747.txt` | `In 300 s the probe's read failed 8,402 times, every time with the writer mid-write: it fin` |
 | README.md | degraded cycles: Linux probe | `staleprobe-linux-20261209-163215.txt` | `the same probe on tuned Linux caught the writer mid-write 11 times in 150,000 reads (each ` |
 | README.md | degraded cycles: 1 ms tick | `staleprobe-qnx-20261209-080747.txt` | `woken by the same 1 ms clock tick` |
+| README.md | real joint: clean phase | `detect-qnx-real-20261211-002242.log` | `0 false alarms in 101 s` |
+| README.md | real joint: alarm and HOLD in every trial with a hand | `detect-qnx-real-20261211-002242.log` | `in the other 9 the advisor raised `obstruction` and sent `HOLD`, and loopd took all 9; the` |
+| README.md | real joint: setpoint after HOLD | `detect-qnx-real-20261211-002242.log` | `the loop's target became where the arm was, 70.9 to 83.1 degrees, instead of 140` |
+| README.md | real joint: onset threshold | `detect-qnx-real-20261211-002242.log` | `lags its reference by more than the clean phase's worst lag (5.2 degrees) for 20 ms` |
+| README.md | real joint: detection | `detect-qnx-real-20261211-002242.log` | `in 4 trials; the advisor caught 4 of 4, 38 to 130 ms after that onset (median 57 ms)` |
+| README.md | real joint: glance | `detect-qnx-real-20261211-002242.log` | `the AI caught 4 of 4 obstructions the recording confirms**, 38-130 ms after onset, with 0 ` |
+| README.md | real joint: refused BACKOFF | `detect-qnx-real-20261211-002242.log` | `one `BACKOFF -3.0` that would have taken the arm more than 5 degrees from where the `HOLD`` |
+| README.md | real joint: reading high under current | `detect-qnx-real-20261210-230409.log` | `still reads 4.9 degrees high at 400 mA and more (median, clean phase` |

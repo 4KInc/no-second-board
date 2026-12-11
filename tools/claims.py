@@ -429,8 +429,49 @@ claim("README.md", "degraded cycles: Linux probe", SPL,
 claim("README.md", "degraded cycles: 1 ms tick", SP,
       "woken by the same 1 ms clock tick" if any("nsec_inc:000f4240" in l for l in sp_lines) else "(tick)")
 
+# --- README: the advisor on the real joint (tools/detect_trials.py reads the .log and the .csv beside it)
+sys.path.insert(0, "tools")
+import detect_trials  # noqa: E402
+
+DT = "detect-qnx-real-20261211-002242.log"
+DT_CLEAN = "detect-qnx-real-20261210-230409.log"
+dt = detect_trials.analyse(R + DT)
+tr_ = dt["trials"]
+alarmed = [t for t in tr_ if t["alarm"]]
+held = [t for t in alarmed if t["advice"] == "HOLD" and t["loopd"] == "ok"]
+quiet = [t["n"] for t in tr_ if not t["alarm"] and not t["advice"]]
+seen = [t for t in tr_ if t["onset_ms"] is not None]
+ttd = [t["t_det_ms"] for t in seen if t["t_det_ms"] is not None]
+sps = [t["sp_after_mdeg"] / 1000 for t in held]
+claim("README.md", "real joint: clean phase", DT,
+      f"0 false alarms in {dt['clean_s']:.0f} s" if not dt["false_alarms"] else "(false alarms)")
+claim("README.md", "real joint: alarm and HOLD in every trial with a hand", DT,
+      f"in the other {len(alarmed)} the advisor raised `obstruction` and sent `HOLD`, and loopd took all {len(held)}; "
+      f"the advisor raised nothing in trial {quiet[0]}" if len(quiet) == 1 and len(held) == len(alarmed) == len(tr_) - 1 else "(trials)")
+claim("README.md", "real joint: setpoint after HOLD", DT,
+      f"the loop's target became where the arm was, {min(sps):.1f} to {max(sps):.1f} degrees, instead of 140")
+claim("README.md", "real joint: onset threshold", DT,
+      f"lags its reference by more than the clean phase's worst lag ({dt['thr_mdeg'] / 1000:.1f} degrees) for 20 ms")
+claim("README.md", "real joint: detection", DT,
+      f"in {len(seen)} trials; the advisor caught {len(ttd)} of {len(seen)}, {min(ttd):.0f} to {max(ttd):.0f} ms after that "
+      f"onset (median {statistics.median(ttd):.0f} ms)" if all(x >= 0 for x in ttd) else "(early)")
+claim("README.md", "real joint: glance", DT,
+      f"the AI caught {len(ttd)} of {len(seen)} obstructions the recording confirms**, {min(ttd):.0f}-{max(ttd):.0f} ms after onset, "
+      f"with 0 false alarms in {dt['clean_s']:.0f} s")
+rf = dt["refused"]
+claim("README.md", "real joint: refused BACKOFF", DT,
+      f"one `{rf[0]['sent']}` that would have taken the arm more than 5 degrees from where the `HOLD` stopped it was refused "
+      f"(`{rf[0]['loopd']}`)" if len(rf) == 1 else "(refused)")
+_m, _mk, _a, _ad, _rows = detect_trials.load(R + DT_CLEAN)
+_hi = [r["pos"] - r["ref"] for r in detect_trials.between(_rows, _mk["clean_start"], _mk["clean_end"])
+       if r["oe"] == 0 and r["cur"] is not None and r["cur"] >= 400]
+claim("README.md", "real joint: reading high under current", DT_CLEAN,
+      f"still reads {statistics.median(_hi) / 1000:.1f} degrees high at 400 mA and more (median, clean phase")
+
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [
+    ("README.md", "the operator skipped trial 2 of the real-joint obstruction trials",
+     "the operator's report on Dec 11; the advisor log shows no alarm and no advice in it"),
     ("README.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
      "commit 1152a06 message only; the runs were not kept"),
     ("README.md", "a non-root process can neither set nor widen the priority subrange (EPERM)",

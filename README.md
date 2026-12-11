@@ -4,11 +4,12 @@
 
 QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not certified: an architecture demonstrator.
 
-> **Results at a glance** (QNX 8.0, Raspberry Pi 5, fake servo; every figure from a file in [`results/`](results/))
+> **Results at a glance** (QNX 8.0, Raspberry Pi 5, fake servo unless marked real joint; every figure from a file in [`results/`](results/))
 > - **8 hours under memory load: 0 missed deadlines in 14,400,094 cycles** of the 500 Hz loop.
 > - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**.
 > - **Outputs cut in exactly the 20 faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's time to safe within 2 us.
 > - **A real language model generating text beside the loop: 0 missed** in three 300 s windows.
+> - **On the real joint, held back by hand: the AI caught 4 of 4 obstructions the recording confirms**, 38-130 ms after onset, with 0 false alarms in 101 s; the loop took every `HOLD` it sent ([below](#the-ai-on-the-real-joint-qnx-80)).
 > - **The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get, which QNX caps at the AI's own (FIFO 20); 15 of its 17 probe attempts refused, the other 2 (its own priority, and moving onto core 3) allowed by design.
 > - **Honest comparison**, same board, bootloader and clock: tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (83 us against QNX's 177 us) and at idle (worst 8 against 27 us); idle p99 is close (4 us on QNX, 5 us on Linux). What Linux cannot do is run the I2C bus driver as a process you can crash and restart.
 
@@ -24,7 +25,7 @@ This project is the evidence for leaving the second board out. The AI ([`ai_advi
 
 The assessor is asking for non-interference in the IEC 61508 sense (part 3, Annex F: software elements of different integrity on one computer): evidence that a less trusted component (the AI) cannot cause a failure of a safety-relevant one (the loop) through timing and execution, through memory, or through the information it sends. For industrial robots, ISO 10218 points safety functions to ISO 13849 or IEC 62061, the machinery standard built on IEC 61508; automotive's ISO 26262 calls the same idea freedom from interference. Each row is a test we run and a file you can check.
 
-*Measured on QNX 8.0 with the fake servo; the real joint is being wired. The file behind every number, row by row: [docs/evidence.md](docs/evidence.md).*
+*Measured on QNX 8.0 with the fake servo; the AI on the real joint is [its own section](#the-ai-on-the-real-joint-qnx-80). The file behind every number, row by row: [docs/evidence.md](docs/evidence.md).*
 
 | Interference the assessor worries about | How it is contained on QNX | Evidence | Result |
 |---|---|---|---|
@@ -156,6 +157,18 @@ The same containment test (crash, freeze, a runaway at the highest priority it c
 - QNX's is stricter on names. On QNX the right to register a name in the path space is an ability the AI does not have. Our Linux services are named abstract Unix sockets, which have no permission check, so the sandboxed AI could register any free name, including a stack service's name while that service is down. A network namespace or filesystem sockets would close that on Linux; our sandbox does not use them.
 
 Files: [`containment-qnx-20261209-064314.json`](results/containment-qnx-20261209-064314.json), [`containment-qnx-explainer-20261209-065336.json`](results/containment-qnx-explainer-20261209-065336.json) (Dec 9, `qnx-tuned`, priority cap; the Dec 6 runs before the cap are kept in `results/`), [`containment-linux-20261207-220114.json`](results/containment-linux-20261207-220114.json), [`containment-linux-explainer-20261207-220723.json`](results/containment-linux-explainer-20261207-220723.json); `python3 tools/containment.py <file>` prints each one's table, sandbox and every probe result.
+
+## The AI on the real joint: QNX 8.0
+
+The joint is a feedback servo on the bench ([docs/wiring.md](docs/wiring.md)): the loop drives it through the PCA9685, reads its angle from the servo's own pot through the ADS1115 and its current through the INA219. The advisor learns how much current each angle normally draws, then watches for the arm pushing against something.
+
+[`scripts/target/detect-trials.sh`](scripts/target/detect-trials.sh) first runs the arm through holds and ramps with no hand near it, then 10 times moves it from 40 to 140 degrees while the operator holds it back by hand at about 100. [`tools/detect_trials.py`](tools/detect_trials.py) reads the advisor's log and the 1 kHz recording of the joint ([`results/detect-qnx-real-20261211-002242.log`](results/detect-qnx-real-20261211-002242.log) and the `.csv` beside it):
+
+- No hand: 0 false alarms in 101 s.
+- With a hand: the operator skipped trial 2; in the other 9 the advisor raised `obstruction` and sent `HOLD`, and loopd took all 9; the advisor raised nothing in trial 2. Each time the loop's target became where the arm was, 70.9 to 83.1 degrees, instead of 140.
+- Time to detect needs an onset that does not come from the advisor: the first moment the recording shows the arm held back, i.e. it lags its reference by more than the clean phase's worst lag (5.2 degrees) for 20 ms. The recording shows that onset in 4 trials; the advisor caught 4 of 4, 38 to 130 ms after that onset (median 57 ms).
+- In the other 5 the recording shows no onset, so they are not counted. The angle reading runs high while the servo draws current, which hides the lag: the motor and the pot share the servo's ground wire. Measuring the pot against the servo's own ground on the breadboard halved that, but the angle still reads 4.9 degrees high at 400 mA and more (median, clean phase, [`results/detect-qnx-real-20261210-230409.log`](results/detect-qnx-real-20261210-230409.log)); the rest is inside the servo's cable.
+- loopd's limits held on the real joint too: one `BACKOFF -3.0` that would have taken the arm more than 5 degrees from where the `HOLD` stopped it was refused (`ERANGE`).
 
 ## Fault campaign: QNX 8.0, fake servo
 
