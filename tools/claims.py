@@ -154,6 +154,33 @@ for tg, fl, label in [("jointd", "freeze", "joint-driver freeze"), ("control_loo
 claim("README.md", "outside the OS: clock fit", [E2_CAP, E2_RUN],
       f"runs {e2s['ppm']:.1f} ppm against the Pi's; after a straight-line fit every marker edge lies within {e2s['marker_resid_us']:.0f} us")
 
+# --- README: outside the OS, real joint (fourth channel: the servo pulse)
+E2R_CAP, E2R_RUN = "e2-qnx-real-20261211-004905.vcd.gz", "faults-qnx-real-20261211-004905.json"
+e2r, e2rs = e2.analyze(R + E2R_CAP, R + E2R_RUN)
+claim("README.md", "outside the OS, real joint: trips, time to safe, cycle gaps", [E2R_CAP, E2R_RUN],
+      f"{e2rs['faults']} faults: outputs cut in exactly the {e2rs['trips']} the Pi logged, time to safe within "
+      f"{math.ceil(e2rs['max_diff_us'] - 1e-6)} us of the Pi's own figure; at most {e2rs['survived_max_gap_ms']:.2f} ms between loop cycles "
+      f"in the {e2rs['survived']} faults the loop survived" if e2rs["trips_agree"] else "(trips disagree)")
+parts = []
+for tg, fl, label in [("jointd", "freeze", "joint-driver freeze"), ("i2c-dwc-rpi5", "crash", "I2C driver crash"),
+                      ("i2c-dwc-rpi5", "freeze", "I2C driver freeze"), ("control_loop", "kill", "loop kill")]:
+    ext = [r["ext_time_to_safe_ms"] for r in e2r if r["target"] == tg and r["fault"] == fl]
+    parts.append(f"{label} {statistics.median(ext):.3f} / {max(ext):.3f} ms")
+claim("README.md", "outside the OS, real joint: time to safe per fault", [E2R_CAP, E2R_RUN], "; ".join(parts))
+claim("README.md", "outside the OS, real joint: no pulse while off", [E2R_CAP, E2R_RUN],
+      f"{e2rs['pwm_pulses_while_off']} servo pulses started while the outputs were off, in all {e2rs['pwm_cuts']} cuts"
+      if e2rs["pwm"] and e2rs["pwm_cuts"] == e2rs["trips"] else "(no PWM channel)")
+kept = sorted({(r["target"], r["fault"]) for r in e2r if not r["sw_tripped"]})
+claim("README.md", "outside the OS, real joint: pulse kept", [E2R_CAP, E2R_RUN],
+      f"In the {e2rs['pwm_kept']} faults that did not cut the outputs (joint-driver crash, GPIO manager crash, AI crash and freeze), "
+      f"the longest gap between two servo pulses was {e2rs['pwm_kept_max_gap_ms']:.2f} ms"
+      if kept == [("ai_advisor", "crash"), ("ai_advisor", "freeze"), ("jointd", "crash"), ("rpi_gpio", "crash")] else f"(kept: {kept})")
+claim("README.md", "outside the OS, real joint: clock fit", [E2R_CAP, E2R_RUN],
+      f"runs {e2rs['ppm']:.1f} ppm against the Pi's; after a straight-line fit every marker edge lies within {e2rs['marker_resid_us']:.0f} us")
+claim("README.md", "assessor table: outside the OS, real joint", [E2R_CAP, E2R_RUN],
+      f"On the real joint: {e2rs['trips']} of {e2rs['pwm_cuts']} cuts as logged, {e2rs['pwm_pulses_while_off']} servo pulses while the outputs were off"
+      if e2rs["trips_agree"] else "(trips disagree)")
+
 # --- docs/llm.md: token rate, explainer evaluation, explainer containment
 bench = load(BENCH)
 for b in bench:
