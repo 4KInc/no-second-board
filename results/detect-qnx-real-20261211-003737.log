@@ -1,0 +1,117 @@
+os QNX 8.0.0
+servo real
+trials 10
+clean_rounds 2
+# == clean: no hand on the joint, please (2 round(s), about 140 s)
+mark clean_start 6183797737741
+mark clean_end 6284598495463
+# == trials: put a hand in the joint's path when asked, let go when asked
+# -- trial 1 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_1 6291744435278
+#    moving to 140 (hold it back) ...
+mark release_1 6297783275759
+#    let go
+# -- trial 2 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_2 6306944433093
+#    moving to 140 (hold it back) ...
+mark release_2 6312982365315
+#    let go
+# -- trial 3 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_3 6322144281611
+#    moving to 140 (hold it back) ...
+mark release_3 6328182786278
+#    let go
+# -- trial 4 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_4 6337342305963
+#    moving to 140 (hold it back) ...
+mark release_4 6343380280500
+#    let go
+# -- trial 5 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_5 6352544357593
+#    moving to 140 (hold it back) ...
+mark release_5 6358583475889
+#    let go
+# -- trial 6 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_6 6367746515796
+#    moving to 140 (hold it back) ...
+mark release_6 6373785903426
+#    let go
+# -- trial 7 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_7 6382943363833
+#    moving to 140 (hold it back) ...
+mark release_7 6388983493296
+#    let go
+# -- trial 8 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_8 6398146117889
+#    moving to 140 (hold it back) ...
+mark release_8 6404183367407
+#    let go
+# -- trial 9 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_9 6413341330852
+#    moving to 140 (hold it back) ...
+mark release_9 6419378471630
+#    let go
+# -- trial 10 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_10 6428539665519
+#    moving to 140 (hold it back) ...
+mark release_10 6434583350778
+#    let go
+mark end 6439636625019
+== jointrec
+jointrec: 204360 samples recorded, 12901 skipped between polls
+== advisor
+{"event": "raised", "alarm": "obstruction", "t_ns": 6292452008759, "t_s": 222.5, "pos_deg": 73.3, "current_ma": 511.8, "expected_ma": 79.0, "z": 8.8, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6292452008759, "t_s": 222.5, "loopd": "ok"}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6299652011889, "t_s": 229.7, "pos_deg": 38.5, "current_ma": 6.0, "expected_ma": 14.4, "z": -0.3, "cell": 9, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6307852007648, "t_s": 237.9, "pos_deg": 79.1, "current_ma": 551.2, "expected_ma": 79.7, "z": 9.6, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6307852007648, "t_s": 237.9, "loopd": "ok"}
+{"event": "raised", "alarm": "stall", "t_ns": 6307952039685, "t_s": 238.0, "pos_deg": 80.6, "current_ma": 645.1, "expected_ma": 78.5, "z": 15.3, "cell": 26, "global_model": false}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 6308452018204, "t_s": 238.5, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 6309952008759, "t_s": 240.0, "pos_deg": 78.4, "current_ma": 325.0, "expected_ma": 14.4, "z": 12.8, "cell": 21, "global_model": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6314152010444, "t_s": 244.2, "pos_deg": 72.5, "current_ma": 60.6, "expected_ma": 68.0, "z": -0.2, "cell": 23, "global_model": false}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6322762025111, "t_s": 252.8, "pos_deg": 67.5, "current_ma": 367.4, "expected_ma": 81.0, "z": 9.1, "cell": 19, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6322762025111, "t_s": 252.8, "loopd": "ok"}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6329872015037, "t_s": 259.9, "pos_deg": 38.5, "current_ma": 5.4, "expected_ma": 14.4, "z": -0.4, "cell": 9, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6337972014426, "t_s": 268.0, "pos_deg": 70.2, "current_ma": 520.1, "expected_ma": 80.2, "z": 9.0, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6337972014426, "t_s": 268.0, "loopd": "ok"}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6345072015815, "t_s": 275.1, "pos_deg": 38.5, "current_ma": 9.0, "expected_ma": 14.4, "z": -0.2, "cell": 9, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6353372040130, "t_s": 283.4, "pos_deg": 78.4, "current_ma": 620.4, "expected_ma": 80.2, "z": 11.0, "cell": 22, "global_model": false}
+{"event": "raised", "alarm": "stall", "t_ns": 6353372040130, "t_s": 283.4, "pos_deg": 78.4, "current_ma": 620.4, "expected_ma": 80.2, "z": 11.0, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6353372040130, "t_s": 283.4, "loopd": "ok"}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 6353872013759, "t_s": 283.9, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 6354972008407, "t_s": 285.0, "pos_deg": 77.2, "current_ma": 305.6, "expected_ma": 14.4, "z": 12.0, "cell": 21, "global_model": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6360072532870, "t_s": 290.1, "pos_deg": 51.3, "current_ma": 85.9, "expected_ma": 79.7, "z": 0.2, "cell": 17, "global_model": false}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6368572009574, "t_s": 298.6, "pos_deg": 78.4, "current_ma": 615.6, "expected_ma": 79.7, "z": 11.0, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6368572009574, "t_s": 298.6, "loopd": "ok"}
+{"event": "raised", "alarm": "stall", "t_ns": 6368672029685, "t_s": 298.7, "pos_deg": 77.5, "current_ma": 535.3, "expected_ma": 69.3, "z": 13.2, "cell": 23, "global_model": false}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 6369072011815, "t_s": 299.1, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 6370272063407, "t_s": 300.3, "pos_deg": 74.9, "current_ma": 114.4, "expected_ma": 14.4, "z": 4.1, "cell": 21, "global_model": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6372572039019, "t_s": 302.6, "pos_deg": 75.3, "current_ma": 5.5, "expected_ma": 14.4, "z": -0.4, "cell": 21, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6374572021519, "t_s": 304.6, "pos_deg": 75.9, "current_ma": 159.9, "expected_ma": 14.4, "z": 6.0, "cell": 21, "global_model": true}
+{"event": "advice", "sent": "HOLD", "t_ns": 6374572021519, "t_s": 304.6, "loopd": "ok"}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6375472016648, "t_s": 305.5, "pos_deg": 38.6, "current_ma": 19.4, "expected_ma": 14.4, "z": 0.2, "cell": 9, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6383772017352, "t_s": 313.8, "pos_deg": 79.3, "current_ma": 621.6, "expected_ma": 79.5, "z": 11.1, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6383772017352, "t_s": 313.8, "loopd": "ok"}
+{"event": "raised", "alarm": "stall", "t_ns": 6383872012500, "t_s": 313.9, "pos_deg": 79.2, "current_ma": 536.8, "expected_ma": 69.1, "z": 13.3, "cell": 23, "global_model": false}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 6384272010685, "t_s": 314.3, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 6384772039481, "t_s": 314.8, "pos_deg": 77.5, "current_ma": 453.8, "expected_ma": 14.4, "z": 18.2, "cell": 21, "global_model": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6390672048815, "t_s": 320.7, "pos_deg": 42.2, "current_ma": 117.6, "expected_ma": 57.7, "z": 1.7, "cell": 14, "global_model": false}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6398772015815, "t_s": 328.8, "pos_deg": 68.7, "current_ma": 428.6, "expected_ma": 81.0, "z": 11.1, "cell": 19, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6398772015815, "t_s": 328.8, "loopd": "ok"}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6404372008296, "t_s": 334.4, "pos_deg": 63.4, "current_ma": 6.5, "expected_ma": 15.4, "z": -0.5, "cell": 18, "global_model": false}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6413972022222, "t_s": 344.0, "pos_deg": 70.0, "current_ma": 587.5, "expected_ma": 81.3, "z": 16.1, "cell": 19, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6413972022222, "t_s": 344.0, "loopd": "ok"}
+{"event": "raised", "alarm": "stall", "t_ns": 6414072024593, "t_s": 344.1, "pos_deg": 68.5, "current_ma": 376.7, "expected_ma": 69.2, "z": 9.0, "cell": 20, "global_model": false}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 6414472067611, "t_s": 344.5, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 6415672520556, "t_s": 345.7, "pos_deg": 62.8, "current_ma": 102.1, "expected_ma": 15.4, "z": 4.7, "cell": 18, "global_model": false}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6421072019000, "t_s": 351.1, "pos_deg": 39.1, "current_ma": 6.1, "expected_ma": 14.4, "z": -0.3, "cell": 9, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 6429372011093, "t_s": 359.4, "pos_deg": 76.9, "current_ma": 591.2, "expected_ma": 79.8, "z": 10.4, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 6429372011093, "t_s": 359.4, "loopd": "ok"}
+{"event": "raised", "alarm": "stall", "t_ns": 6429472023981, "t_s": 359.5, "pos_deg": 77.8, "current_ma": 607.1, "expected_ma": 69.3, "z": 15.3, "cell": 23, "global_model": false}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 6429872570278, "t_s": 359.9, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 6431472009426, "t_s": 361.5, "pos_deg": 74.4, "current_ma": 332.2, "expected_ma": 14.4, "z": 13.1, "cell": 21, "global_model": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 6436482015741, "t_s": 366.5, "pos_deg": 39.2, "current_ma": 5.8, "expected_ma": 14.4, "z": -0.4, "cell": 9, "global_model": true}
+== advise
+{"holds":42,"backoffs":10,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":3},"episode":false,"anchor_mdeg":0,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== loop
+cycles 189166  missed 0  degraded 0  outputs ON (none, trips 40, arms 41)  wake max 55 us p99 15 us  work max 13 us  sample age 1890 us  sp 90.000 ref 90.000 pos 89.596 deg  6 mA

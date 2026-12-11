@@ -6,10 +6,10 @@ QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not ce
 
 > **Results at a glance** (QNX 8.0, Raspberry Pi 5, fake servo unless marked real joint; every figure from a file in [`results/`](results/))
 > - **8 hours under memory load: 0 missed deadlines in 14,400,094 cycles** of the 500 Hz loop.
-> - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**.
+> - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**; the same on the [real joint](#the-same-campaign-on-the-real-joint), where the I2C faults also cut the outputs.
 > - **Outputs cut in exactly the 20 faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's time to safe within 2 us.
 > - **A real language model generating text beside the loop: 0 missed** in three 300 s windows.
-> - **On the real joint, held back by hand: the AI caught 4 of 4 obstructions the recording confirms**, 38-130 ms after onset, with 0 false alarms in 101 s; the loop took every `HOLD` it sent ([below](#the-ai-on-the-real-joint-qnx-80)).
+> - **On the real joint, held back by hand: the AI caught 9 of 9 obstructions the recording confirms**, 17-134 ms after onset, with 0 false alarms in 101 s; the loop took every `HOLD` it sent ([below](#the-ai-on-the-real-joint-qnx-80)).
 > - **The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get, which QNX caps at the AI's own (FIFO 20); 15 of its 17 probe attempts refused, the other 2 (its own priority, and moving onto core 3) allowed by design.
 > - **Honest comparison**, same board, bootloader and clock: tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (83 us against QNX's 177 us) and at idle (worst 8 against 27 us); idle p99 is close (4 us on QNX, 5 us on Linux). What Linux cannot do is run the I2C bus driver as a process you can crash and restart.
 
@@ -162,13 +162,15 @@ Files: [`containment-qnx-20261209-064314.json`](results/containment-qnx-20261209
 
 The joint is a feedback servo on the bench ([docs/wiring.md](docs/wiring.md)): the loop drives it through the PCA9685, reads its angle from the servo's own pot through the ADS1115 and its current through the INA219. The advisor learns how much current each angle normally draws, then watches for the arm pushing against something.
 
-[`scripts/target/detect-trials.sh`](scripts/target/detect-trials.sh) first runs the arm through holds and ramps with no hand near it, then 10 times moves it from 40 to 140 degrees while the operator holds it back by hand at about 100. [`tools/detect_trials.py`](tools/detect_trials.py) reads the advisor's log and the 1 kHz recording of the joint ([`results/detect-qnx-real-20261211-002242.log`](results/detect-qnx-real-20261211-002242.log) and the `.csv` beside it):
+[`scripts/target/detect-trials.sh`](scripts/target/detect-trials.sh) first runs the arm through holds and ramps with no hand near it, then 10 times moves it from 40 to 140 degrees while the operator holds it back by hand at about 100. [`tools/detect_trials.py`](tools/detect_trials.py) reads the advisor's log and the 1 kHz recording of the joint ([`results/detect-qnx-real-20261211-003737.log`](results/detect-qnx-real-20261211-003737.log) and the `.csv` beside it):
 
 - No hand: 0 false alarms in 101 s.
-- With a hand: the operator skipped trial 2; in the other 9 the advisor raised `obstruction` and sent `HOLD`, and loopd took all 9; the advisor raised nothing in trial 2. Each time the loop's target became where the arm was, 70.9 to 83.1 degrees, instead of 140.
-- Time to detect needs an onset that does not come from the advisor: the first moment the recording shows the arm held back, i.e. it lags its reference by more than the clean phase's worst lag (5.2 degrees) for 20 ms. The recording shows that onset in 4 trials; the advisor caught 4 of 4, 38 to 130 ms after that onset (median 57 ms).
-- In the other 5 the recording shows no onset, so they are not counted. The angle reading runs high while the servo draws current, which hides the lag: the motor and the pot share the servo's ground wire. Measuring the pot against the servo's own ground on the breadboard halved that, but the angle still reads 4.9 degrees high at 400 mA and more (median, clean phase, [`results/detect-qnx-real-20261210-230409.log`](results/detect-qnx-real-20261210-230409.log)); the rest is inside the servo's cable.
-- loopd's limits held on the real joint too: one `BACKOFF -3.0` that would have taken the arm more than 5 degrees from where the `HOLD` stopped it was refused (`ERANGE`).
+- With a hand: in all 10 of 10 trials the advisor raised `obstruction` and sent `HOLD`, and loopd took it. Each time the loop's target became where the arm was, 63.5 to 80.5 degrees, instead of 140.
+- Time to detect needs an onset that does not come from the advisor: the first moment the recording shows the arm held back, i.e. it lags its reference by more than the clean phase's worst lag (4.9 degrees) for 20 ms. The recording shows that onset in 9 trials; the advisor caught 9 of 9, 17 to 134 ms after that onset (median 94 ms).
+- In trial 4 the recording shows no onset, so it is not counted. The angle reading runs high while the servo draws current, which can hide the lag: the motor and the pot share the servo's ground wire. Measuring the pot against the servo's own ground on the breadboard halved that, but the angle still reads 4.9 degrees high at 400 mA and more (median, clean phase, [`results/detect-qnx-real-20261210-230409.log`](results/detect-qnx-real-20261210-230409.log)); the rest is inside the servo's cable.
+- loopd refused none of the advisor's advice in this run.
+
+An earlier run, [`detect-qnx-real-20261211-002242.log`](results/detect-qnx-real-20261211-002242.log), is kept but not used: a second copy of the advisor, left running by its calibration script, was also sending advice to loopd (fixed in [`advisor-demo.sh`](scripts/target/advisor-demo.sh)).
 
 ## Fault campaign: QNX 8.0, fake servo
 
@@ -187,9 +189,28 @@ The joint is a feedback servo on the bench ([docs/wiring.md](docs/wiring.md)): t
 
 - The loop missed no deadline in any of the 70 faults it survived. Killing the loop itself is caught by the watchdog, which cut the outputs within 7.1 ms every time.
 - A frozen joint driver means the loop stops getting fresh samples; it asks for safe outputs after about 53 ms, every time. A crash of the joint driver is restarted (about 3 ms) before the samples go stale, so the outputs stay on.
-- I2C bus driver, BSP GPIO resource manager and AI advisor faults do not reach the loop: no deadline missed, outputs stay on. With the fake servo the joint driver does not use the I2C bus, so the I2C rows show isolation and restart, not how the joint recovers; the campaign is repeated on the real joint.
+- I2C bus driver, BSP GPIO resource manager and AI advisor faults do not reach the loop: no deadline missed, outputs stay on. With the fake servo the joint driver does not use the I2C bus, so the I2C rows show isolation and restart, not how the joint recovers; on the real joint (below) the same faults cut the outputs.
 - "Degraded" cycles (on time, but the newest sample slightly old) occur at about 3% of cycles with no fault at all (4,622 of 150,019 in `results/qnx-idle-20261206-215958.json`); across the 20 advisor faults the rate is the same (181 of 5,560 cycles, 3.3%), though a single fault saw up to 22. The same code on Linux sees far fewer: 12,238 of 14,400,004 cycles (0.08%) in the tuned 8-hour soak, against 262,554 of 14,400,094 (1.8%) in QNX's. The cause, measured by a read-only probe that reads the sample the way the loop does, beside it on core 2 ([`src/staleprobe.c`](src/staleprobe.c), [`results/staleprobe-qnx-20261209-080747.txt`](results/staleprobe-qnx-20261209-080747.txt)): on QNX the loop and the joint driver are woken by the same 1 ms clock tick, so the loop often reads the sample while the driver is writing it, and its 4 immediate retries are over before the write is. In 300 s the probe's read failed 8,402 times, every time with the writer mid-write: it finished within 4.44 us (mean 0.16 us), and in 8,401 of them the sample it then published was stamped within 5 us of the probe's wake-up. No sample was ever older than the 4 ms limit. So it is the timing of two wake-ups, not old data and not the loop's logic; the same probe on tuned Linux caught the writer mid-write 11 times in 150,000 reads (each over within 0.06 us). **Fixed on Dec 9** ([`src/ul_shm.c`](src/ul_shm.c), [`tests/test_sample_read.c`](tests/test_sample_read.c)): after its 4 immediate retries the loop keeps retrying for up to 10 us (over twice the longest write the probe saw), and judges the sample's age against the clock read after it. Degraded cycles in the same 300 s windows, before -> after: `qnx-tuned` load 5,891 -> 0; `qnx-tuned` idle 2,854 -> 0; `linux-rt-tuned` load 100 -> 0; `linux-rt-tuned` idle 14 -> 0, with 0 missed in all four. The counts above, the soaks and the fault campaign ran before the fix. Degraded cycles are on time: the loop holds its last command and only asks for safe outputs after 25 in a row (50 ms).
+
 - Times are software timestamps on `CLOCK_MONOTONIC`, polled every 1 ms; "time to safe" is the watchdog's own trip timestamp minus the fault's. They are checked from outside the OS below.
+
+### The same campaign on the real joint
+
+The same 80 faults with the arm live on the servo, holding at 90 degrees (Dec 11, [`results/faults-qnx-real-20261211-003217.json`](results/faults-qnx-real-20261211-003217.json), `python3 tools/faults.py <file>`): 0 missed deadlines in the 70 faults the loop survived; the advisor came back sandboxed at all 20 of its restarts.
+
+| Fault | Injected | Loop missed deadlines | Outputs cut (trip reason) | Time to safe, ms (median / max) | Recovery, ms (median / max) | Not measured |
+|---|---:|---:|---|---:|---:|---:|
+| jointd crash | 10 | 0 | 0 of 10 | - | 3.8 / 4.2 | 0 |
+| jointd freeze | 10 | 0 | 10 of 10 (loop requested safe) | 52.6 / 53.9 | 4.2 / 4.3 | 0 |
+| i2c-dwc-rpi5 crash | 10 | 0 | 10 of 10 (loop requested safe) | 52.4 / 53.6 | 3.5 / 3.8 | 0 |
+| i2c-dwc-rpi5 freeze | 10 | 0 | 10 of 10 (loop requested safe) | 63.7 / 76.6 | 1.0 / 1.0 | 0 |
+| rpi_gpio crash | 10 | 0 | 0 of 10 | - | 3.7 / 3.9 | 0 |
+| control_loop kill | 10 | n/a (the loop itself was killed) | 10 of 10 (heartbeat lost) | 6.6 / 7.2 | 3.5 / 3.9 | 0 |
+| ai_advisor crash | 10 | 0 | 0 of 10 | - | 7.0 / 8.3 | 0 |
+| ai_advisor freeze | 10 | 0 | 0 of 10 | - | 7.2 / 9.2 | 0 |
+
+- What the real joint changes: the I2C bus driver now carries the joint's angle and current. When it crashes or freezes, the joint driver's samples stop, and the loop holds its last command and asks for safe outputs once 25 in a row are missing (50 ms). The time to safe is that rule at work, not a missed deadline: the loop kept every one.
+- The AI advisor's crash and freeze still leave the loop untouched: 0 missed, outputs never cut.
 
 ### Seen from outside the OS
 

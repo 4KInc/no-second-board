@@ -429,25 +429,41 @@ claim("README.md", "degraded cycles: Linux probe", SPL,
 claim("README.md", "degraded cycles: 1 ms tick", SP,
       "woken by the same 1 ms clock tick" if any("nsec_inc:000f4240" in l for l in sp_lines) else "(tick)")
 
+# --- README: the same campaign on the real joint
+FAULTS_REAL = "faults-qnx-real-20261211-003217.json"
+fr = load(FAULTS_REAL)["faults"]
+for target, kind in [("jointd", "crash"), ("jointd", "freeze"), ("i2c-dwc-rpi5", "crash"), ("i2c-dwc-rpi5", "freeze"),
+                     ("rpi_gpio", "crash"), ("control_loop", "kill"), ("ai_advisor", "crash"), ("ai_advisor", "freeze")]:
+    fs = [x for x in fr if x.get("target") == target and x.get("fault") == kind]
+    trips = [x for x in fs if x["tripped"]]
+    reasons = sorted({x["trip_reason"] for x in trips})
+    cut = f"{len(trips)} of {len(fs)}" + (f" ({', '.join(reasons)})" if reasons else "")
+    missed = "n/a (the loop itself was killed)" if target == "control_loop" else str(sum(x["missed"] for x in fs))
+    tts = med_max([x["time_to_safe_ms"] for x in trips]) if trips else "-"
+    claim("README.md", f"real fault: {target} {kind}", FAULTS_REAL,
+          f"| {target} {kind} | {len(fs)} | {missed} | {cut} | {tts} | {med_max([x['recovery_ms'] for x in fs])} | 0 |")
+surv_r = [x for x in fr if x.get("target") != "control_loop"]
+sb_r = [e for e in load(FAULTS_REAL).get("advisor_log", []) if e.get("event") == "sandbox"]
+claim("README.md", "real fault: survived, sandbox", FAULTS_REAL,
+      f"0 missed deadlines in the {len(surv_r)} faults the loop survived; the advisor came back sandboxed at all "
+      f"{len(sb_r)} of its restarts" if sum(x["missed"] for x in surv_r) == 0 and all(e.get("ok") for e in sb_r) else "(missed)")
+
 # --- README: the advisor on the real joint (tools/detect_trials.py reads the .log and the .csv beside it)
 sys.path.insert(0, "tools")
 import detect_trials  # noqa: E402
 
-DT = "detect-qnx-real-20261211-002242.log"
+DT = "detect-qnx-real-20261211-003737.log"
 DT_CLEAN = "detect-qnx-real-20261210-230409.log"
 dt = detect_trials.analyse(R + DT)
 tr_ = dt["trials"]
-alarmed = [t for t in tr_ if t["alarm"]]
-held = [t for t in alarmed if t["advice"] == "HOLD" and t["loopd"] == "ok"]
-quiet = [t["n"] for t in tr_ if not t["alarm"] and not t["advice"]]
+held = [t for t in tr_ if t["alarm"] == "obstruction" and t["advice"] == "HOLD" and t["loopd"] == "ok"]
 seen = [t for t in tr_ if t["onset_ms"] is not None]
 ttd = [t["t_det_ms"] for t in seen if t["t_det_ms"] is not None]
 sps = [t["sp_after_mdeg"] / 1000 for t in held]
 claim("README.md", "real joint: clean phase", DT,
       f"0 false alarms in {dt['clean_s']:.0f} s" if not dt["false_alarms"] else "(false alarms)")
-claim("README.md", "real joint: alarm and HOLD in every trial with a hand", DT,
-      f"in the other {len(alarmed)} the advisor raised `obstruction` and sent `HOLD`, and loopd took all {len(held)}; "
-      f"the advisor raised nothing in trial {quiet[0]}" if len(quiet) == 1 and len(held) == len(alarmed) == len(tr_) - 1 else "(trials)")
+claim("README.md", "real joint: alarm and HOLD in every trial", DT,
+      f"in all {len(held)} of {len(tr_)} trials the advisor raised `obstruction` and sent `HOLD`, and loopd took it")
 claim("README.md", "real joint: setpoint after HOLD", DT,
       f"the loop's target became where the arm was, {min(sps):.1f} to {max(sps):.1f} degrees, instead of 140")
 claim("README.md", "real joint: onset threshold", DT,
@@ -455,13 +471,13 @@ claim("README.md", "real joint: onset threshold", DT,
 claim("README.md", "real joint: detection", DT,
       f"in {len(seen)} trials; the advisor caught {len(ttd)} of {len(seen)}, {min(ttd):.0f} to {max(ttd):.0f} ms after that "
       f"onset (median {statistics.median(ttd):.0f} ms)" if all(x >= 0 for x in ttd) else "(early)")
+claim("README.md", "real joint: not counted", DT,
+      f"In trial {', '.join(str(t['n']) for t in tr_ if t['onset_ms'] is None)} the recording shows no onset")
 claim("README.md", "real joint: glance", DT,
       f"the AI caught {len(ttd)} of {len(seen)} obstructions the recording confirms**, {min(ttd):.0f}-{max(ttd):.0f} ms after onset, "
       f"with 0 false alarms in {dt['clean_s']:.0f} s")
-rf = dt["refused"]
-claim("README.md", "real joint: refused BACKOFF", DT,
-      f"one `{rf[0]['sent']}` that would have taken the arm more than 5 degrees from where the `HOLD` stopped it was refused "
-      f"(`{rf[0]['loopd']}`)" if len(rf) == 1 else "(refused)")
+claim("README.md", "real joint: no advice refused", DT,
+      "loopd refused none of the advisor's advice in this run" if not dt["refused"] else "(refused)")
 _m, _mk, _a, _ad, _rows = detect_trials.load(R + DT_CLEAN)
 _hi = [r["pos"] - r["ref"] for r in detect_trials.between(_rows, _mk["clean_start"], _mk["clean_end"])
        if r["oe"] == 0 and r["cur"] is not None and r["cur"] >= 400]
@@ -470,8 +486,6 @@ claim("README.md", "real joint: reading high under current", DT_CLEAN,
 
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [
-    ("README.md", "the operator skipped trial 2 of the real-joint obstruction trials",
-     "the operator's report on Dec 11; the advisor log shows no alarm and no advice in it"),
     ("README.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
      "commit 1152a06 message only; the runs were not kept"),
     ("README.md", "a non-root process can neither set nor widen the priority subrange (EPERM)",
