@@ -39,6 +39,7 @@ tele = {}          # latest loopctl status
 rate = {"hz": None}
 faults = []        # the injector's result lines
 events = []        # advisor events (detect mode)
+remote = []        # ssh sessions running remote_loop on the Pi
 state = {"title": "", "done": False, "phase": "LINKING"}
 
 
@@ -127,9 +128,22 @@ def stamp():
     return C["grey"] + time.strftime("%H:%M:%S") + f".{int(time.time() * 1000) % 1000:03d}" + C["rst"]
 
 
+def remote_loop(host, loop):
+    """Run a never-ending shell loop on the Pi that stops when this script goes away.
+
+    QNX's sshd keeps the session (and keeps reading its output) after the client has gone,
+    so the loop would never see a failed write and would run on forever. Instead it runs in
+    the background while `cat` waits on stdin: our end of stdin closes when this script
+    exits (however it exits), the channel then reaches EOF, and the loop is killed.
+    """
+    cmd = f"{{ {loop} & L=$!; cat >/dev/null; kill $L; }}"
+    p = subprocess.Popen(SSH + [host, cmd], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    remote.append(p)
+    return p
+
+
 def telemetry(host):
-    cmd = "cd ul && while :; do ./loopctl status 2>/dev/null; perl -e 'select(undef,undef,undef,0.2)'; done"
-    p = subprocess.Popen(SSH + [host, cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, bufsize=1)
+    p = remote_loop(host, "cd ul && while :; do ./loopctl status 2>/dev/null; perl -e 'select(undef,undef,undef,0.2)'; done")
     last = None
     for line in p.stdout:
         try:
@@ -195,9 +209,8 @@ def fault_line(d):
 def advisor_feed(host):
     """Print each advisor event as it lands in the advisor's log (QNX tail has no -f here: poll)."""
     f = "/tmp/sp2k-ai_advisor.log"
-    cmd = (f"n=$(wc -l < {f}); while :; do m=$(wc -l < {f}); "
-           f"if [ $m -gt $n ]; then tail -n +$((n + 1)) {f} | head -n $((m - n)); n=$m; fi; sleep 0.1; done")
-    p = subprocess.Popen(SSH + [host, cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, bufsize=1)
+    p = remote_loop(host, f"n=$(wc -l < {f}); while :; do m=$(wc -l < {f}); "
+                          f"if [ $m -gt $n ]; then tail -n +$((n + 1)) {f} | head -n $((m - n)); n=$m; fi; sleep 0.1; done")
     for line in p.stdout:
         if state["done"]:
             break
@@ -372,6 +385,11 @@ def main():
         return 0
     finally:
         state["done"] = True
+        for p in remote:  # close stdin first: that is what stops the loop on the Pi
+            try:
+                p.stdin.close()
+            except OSError:
+                pass
         if cap and cap.poll() is None:
             cap.wait()
         rows = shutil.get_terminal_size((100, 30)).lines
