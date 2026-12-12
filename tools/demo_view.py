@@ -113,6 +113,8 @@ def hud():
         ho = sum(e.get("event") == "advice" and e.get("loopd") == "ok" for e in events)
         rf = sum(e.get("event") == "advice" and e.get("loopd") != "ok" for e in events)
         s = f"AI ADVISOR  alarms {ra}   advice taken by the loop {ho}   refused {rf}"
+    if state.get("mode") == "llm":
+        s = "LANGUAGE MODEL  llama.cpp · 3 threads on cores 0-2 · the loop on core 3"
     if state.get("mode") == "containment":
         cw = state.get("cwin", [])
         s = (f"AI ADVISOR  pid {state.get('apid') or '-'}   windows {len(cw)} of 6   "
@@ -501,6 +503,7 @@ def llm_feed(host):
 def llm(host, secs):
     state["mode"] = "llm"
     state["phase"] = "PREFLIGHT"
+    state["fake"] = True  # compare-run.sh always runs jointd -f: the joint is simulated
     type_line(f" ▸ a real language model (llama.cpp, 3 threads) generating on cores 0-2 beside the loop  ·  one {secs} s window", "cyan")
     log("")
     p = subprocess.Popen(SSH + [host, f"cd ul && sudo -n sh compare-run.sh llm {secs}"],
@@ -519,6 +522,7 @@ def llm(host, secs):
             state["label"] = m.group(1)
             log("")
             log(f" {C['teal']}── {m.group(1).upper()}: {m.group(2)} S WINDOW, THE MODEL GENERATING {'─' * 24}{C['rst']}")
+            log(f"     {C['grey']}loading the model into memory (about 12 s), then it writes its answer here as it generates{C['rst']}")
             threading.Thread(target=llm_feed, args=(host,), daemon=True).start()
             continue
         m = re.match(r"== wrote (\S+)", line)
@@ -532,7 +536,7 @@ def llm(host, secs):
             log("")
             log(f" {C['grey']}results file on the Pi: {m.group(1).rsplit('/', 1)[-1]}{C['rst']}")
             continue
-        if re.match(r"cycles \d+ |\s{4}\w[\w ]*\s+\{", line):
+        if re.match(r"cycles \d+ |\s{2,}\w[\w ]*\s+\{|\d\"\}$|0x0\"\}$", line):
             continue  # compare-run's own print of the results file; the banner below is read from that file
         if line.strip():
             log(f" {C['grey']}{line}{C['rst']}")
