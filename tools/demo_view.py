@@ -5,6 +5,7 @@
     python3 tools/demo_view.py control_loop 1    # kill the loop itself once
     python3 tools/demo_view.py detect 3          # hand trials: the AI advisor's alarms and HOLDs, live
     python3 tools/demo_view.py containment 20    # the AI crashed, frozen, run away, probing: 20 s windows
+    python3 tools/demo_view.py llm 60            # a language model generating beside the loop: one 60 s window
     options: --host user@host   --capture FILE.vcd [--secs 90]  (logic analyzer, D0-D3 at 2 MHz)
 
 Everything on screen is live: it runs the real campaign on the Pi
@@ -18,6 +19,8 @@ each advisor event as the advisor writes it to its log on the Pi.
 takes it, the advisor's own runaway and probe reports as it writes them, each
 window's loop figures as the window closes, and the verdict from the run's own
 results file (by tools/containment.py's rule).
+`llm S` runs `compare-run.sh llm S`: its preflight, the model's text as it is
+generated (its log on the Pi), and the window's figures from the run's results file.
 """
 import json
 import re
@@ -139,7 +142,7 @@ def stamp():
     return C["grey"] + time.strftime("%H:%M:%S") + f".{int(time.time() * 1000) % 1000:03d}" + C["rst"]
 
 
-def remote_loop(host, loop):
+def remote_loop(host, loop, **kw):
     """Run a never-ending shell loop on the Pi that stops when this script goes away.
 
     QNX's sshd keeps the session (and keeps reading its output) after the client has gone,
@@ -148,7 +151,7 @@ def remote_loop(host, loop):
     exits (however it exits), the channel then reaches EOF, and the loop is killed.
     """
     cmd = f"{{ {loop} & L=$!; cat >/dev/null; kill $L; }}"
-    p = subprocess.Popen(SSH + [host, cmd], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    p = subprocess.Popen(SSH + [host, cmd], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, **kw)
     remote.append(p)
     return p
 
@@ -166,6 +169,14 @@ def tail_loop(f):
             "if (@s) { $pos = 0 if $s[7] < $pos; if ($s[7] > $pos and open(my $h, \"<\", $f)) { seek($h, $pos, 0); "
             "while (my $l = <$h>) { last if $l !~ /\\n\\z/; print $l; $pos += length($l); } close $h; } } "
             f"select(undef,undef,undef,0.1); }}' {f}")
+
+
+def tail_bytes_loop(f):
+    """Like tail_loop, but every new piece of f as it lands, with its newlines as \\x1e (one piece per line)."""
+    return ("perl -e '$|=1; my $f = shift; my @s = stat($f); my $pos = @s ? $s[7] : 0; while (1) { @s = stat($f); "
+            "if (@s) { $pos = 0 if $s[7] < $pos; if ($s[7] > $pos and open(my $h, \"<\", $f)) { seek($h, $pos, 0); "
+            "my $n = read($h, my $b, $s[7] - $pos); close $h; if ($n) { $pos += $n; $b =~ s/\\n/\\x1e/g; print \"$b\\n\"; } } } "
+            f"select(undef,undef,undef,0.2); }}' {f}")
 
 
 def telemetry(host):
@@ -443,6 +454,104 @@ def containment(host, secs):
     log(f" {C['teal']}{'═' * 72}{C['rst']}")
 
 
+LLM_LOG = "/data/home/qnxuser/llm/llm-load.log"   # fault_injector llm's log: llama-completion's output
+LLM_NOISE = re.compile(r"^[0-9.]*\d\.\d+\.\d+ [IWE] |^\t")  # llama.cpp's own log lines (also cut short at the front)
+
+
+def llm_feed(host):
+    """The model's prompt and generated text, a screen row at a time as llama-completion writes it.
+
+    The model writes its answer as one long line, so the log is read as it grows, not by line:
+    each row is printed once it is full (or its line ends). llama.cpp's own log lines are left out.
+    """
+    p = remote_loop(host, tail_bytes_loop(LLM_LOG), encoding="utf-8", errors="replace")
+    width = max(40, shutil.get_terminal_size((100, 30)).columns - 10)
+    cur = {"line": "", "done": 0}  # the log line being written, and how much of it is on screen
+
+    def is_text(l):
+        return l.strip() and not LLM_NOISE.match(l) and not re.match(r"^[0-9.]+( [IWE]?)?$", l)
+
+    def rows(final):
+        line = cur["line"]
+        rest = line[cur["done"]:]
+        while len(rest) > width:
+            cut = rest.rfind(" ", 0, width)
+            cut = cut if cut > 0 else width
+            log(f"     {C['white']}{rest[:cut]}{C['rst']}")
+            cur["done"] += cut + (1 if rest[cut:cut + 1] == " " else 0)
+            rest = line[cur["done"]:]
+        if final and rest.strip():
+            log(f"     {C['white']}{rest}{C['rst']}")
+
+    for piece in p.stdout:
+        if state["done"]:
+            break
+        parts = piece.rstrip("\n").split("\x1e")
+        for k, part in enumerate(parts):
+            cur["line"] += part
+            if k < len(parts) - 1:  # this log line is complete
+                if is_text(cur["line"]):
+                    rows(True)
+                cur["line"], cur["done"] = "", 0
+            elif is_text(cur["line"]):
+                rows(False)
+    p.terminate()
+
+
+def llm(host, secs):
+    state["mode"] = "llm"
+    state["phase"] = "PREFLIGHT"
+    type_line(f" ▸ a real language model (llama.cpp, 3 threads) generating on cores 0-2 beside the loop  ·  one {secs} s window", "cyan")
+    log("")
+    p = subprocess.Popen(SSH + [host, f"cd ul && sudo -n sh compare-run.sh llm {secs}"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    result = None
+    for line in p.stdout:
+        line = line.rstrip("\n")
+        m = re.match(r"\s*preflight (ok|FAIL|info) ([^:]+): (.*)", line)
+        if m:
+            col = {"ok": "green", "FAIL": "red", "info": "grey"}[m.group(1)]
+            log(f"     {C[col]}{C['b']}{m.group(1).upper():<4}{C['rst']} {C['white']}{m.group(2):<16}{C['rst']} {C['grey']}{m.group(3)}{C['rst']}")
+            continue
+        m = re.match(r"== (\S+): (\d+) s window starts", line)
+        if m:
+            state["phase"] = "WINDOW"
+            state["label"] = m.group(1)
+            log("")
+            log(f" {C['teal']}── {m.group(1).upper()}: {m.group(2)} S WINDOW, THE MODEL GENERATING {'─' * 24}{C['rst']}")
+            threading.Thread(target=llm_feed, args=(host,), daemon=True).start()
+            continue
+        m = re.match(r"== wrote (\S+)", line)
+        if m:
+            raw = subprocess.run(SSH + [host, f"cat {m.group(1)}"], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout
+            try:
+                result = json.loads(raw)
+            except ValueError:
+                log(f" {C['yel']}could not read {m.group(1)}{C['rst']}")
+            state["phase"] = "COMPLETE"
+            log("")
+            log(f" {C['grey']}results file on the Pi: {m.group(1).rsplit('/', 1)[-1]}{C['rst']}")
+            continue
+        if re.match(r"cycles \d+ |\s{4}\w[\w ]*\s+\{", line):
+            continue  # compare-run's own print of the results file; the banner below is read from that file
+        if line.strip():
+            log(f" {C['grey']}{line}{C['rst']}")
+    p.wait()
+    time.sleep(1.0)
+    state["phase"] = "COMPLETE"
+    log(f" {C['teal']}{'═' * 72}{C['rst']}")
+    if result:
+        c, wu = result["window"], result["wake_us"]
+        good = c["missed"] == 0 and result.get("valid", True)
+        log(f" {C['b']}{C['green'] if good else C['red']} {result.get('label', state.get('label', '')).upper()}  ·  {c['cycles']:,} CYCLES  ·  "
+            f"LOOP MISSED {c['missed']}  ·  WAKE p99 {wu['p99']} us  ·  WORST {wu['max_bucket']} us{C['rst']}")
+        if not result.get("valid", True):
+            log(f" {C['red']}{C['b']} INVALID RUN: {result.get('invalid_reason')}{C['rst']}")
+    else:
+        log(f" {C['yel']}{C['b']} no results file read{C['rst']}")
+    log(f" {C['teal']}{'═' * 72}{C['rst']}")
+
+
 def main():
     args = sys.argv[1:]
     host, capture, secs = "qnxuser@qnxpi.local", None, 90
@@ -462,7 +571,8 @@ def main():
     only, rounds = args[0], int(args[1])
     state["title"] = {"i2c1": "FAULT INJECTION: I2C BUS DRIVER", "control_loop": "FAULT INJECTION: THE LOOP ITSELF",
                       "detect": "AI ADVISOR: OBSTRUCTION ON THE REAL JOINT",
-                      "containment": "THE AI ATTACKS THE LOOP"}.get(only, f"FAULT INJECTION: {only.upper()}")
+                      "containment": "THE AI ATTACKS THE LOOP",
+                      "llm": "A LANGUAGE MODEL BESIDE THE LOOP"}.get(only, f"FAULT INJECTION: {only.upper()}")
 
     rows = shutil.get_terminal_size((100, 30)).lines
     w("\x1b[2J\x1b[H\x1b[?25l")
@@ -474,6 +584,11 @@ def main():
         threading.Thread(target=telemetry, args=(host,), daemon=True).start()
         threading.Thread(target=painter, daemon=True).start()
         type_line(f" ▸ link {host.split('@')[-1]}  ·  ssh", "teal")
+        if only == "llm":  # compare-run starts its own loop: no status until then
+            llm(host, rounds)
+            time.sleep(2)
+            hud()
+            return 0
         t0 = time.time()
         while not tele and time.time() - t0 < 10:
             time.sleep(0.05)
