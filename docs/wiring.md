@@ -1,6 +1,6 @@
 # Wiring (Raspberry Pi 5, as built)
 
-The bench as wired on Dec 9 2026 (servo feedback rewired Dec 10; on Dec 11 the worn servo was replaced with a spare, wired the same way, then `jointcal` and the advisor's calibration were run again): one Raspberry Pi 5, three I2C breakouts on a breadboard, a feedback servo
+The bench as wired on Dec 9 2026 (servo feedback rewired Dec 10; on Dec 11 the first servo, which had started hunting, was replaced with a spare, wired the same way, then `jointcal` and the advisor's calibration were run again): one Raspberry Pi 5, three I2C breakouts on a breadboard, a feedback servo
 on its own 5 V supply, and a logic analyzer on the Pi's pins. GPIO numbers are BCM numbers; pin numbers are
 the 40-pin header's.
 

@@ -44,7 +44,7 @@ The joint is a feedback servo on the bench ([docs/wiring.md](docs/wiring.md)): t
 
 [`scripts/target/detect-trials.sh`](scripts/target/detect-trials.sh) first runs the arm through holds and ramps with no hand near it, then 10 times moves it from 40 to 140 degrees while the operator holds something in its path by hand at about 100. [`tools/detect_trials.py`](tools/detect_trials.py) reads the advisor's log and the 1 kHz recording of the joint. Time to detect needs an onset that does not come from the advisor: the first moment the recording shows the arm held back, i.e. it lags its reference by more than the clean phase's worst lag for 20 ms. A trial with no such onset is not counted either way.
 
-The joint has had two servos: the first wore out on Dec 11 (below), and the numbers here are from the second, recalibrated after it was fitted.
+The joint has had two servos: on Dec 11 the first started hunting around its holds (below) and was swapped for the second, recalibrated after it was fitted; the numbers here are from the second.
 
 **Held back by hand, second servo** (Dec 11, [`results/detect-qnx-real-20261211-224358.log`](results/detect-qnx-real-20261211-224358.log) and the `.csv` beside it):
 
@@ -60,14 +60,14 @@ Two other runs with a hand are kept: in [`detect-qnx-real-20261211-223104.log`](
 
 | Run | Servo | Clean phase | False alarms |
 |---|---|---:|---|
-| [`detect-qnx-real-20261211-173507.log`](results/detect-qnx-real-20261211-173507.log) | first, worn | 600 s | 12 (11 `obstruction`, 1 `power_lost`) |
+| [`detect-qnx-real-20261211-173507.log`](results/detect-qnx-real-20261211-173507.log) | first, hunting | 600 s | 12 (11 `obstruction`, 1 `power_lost`) |
 | [`detect-qnx-real-20261211-185047.log`](results/detect-qnx-real-20261211-185047.log) | second, horn first fitted | 600 s | 2 (`power_lost`) |
 | [`detect-qnx-real-20261211-205024.log`](results/detect-qnx-real-20261211-205024.log) | second, horn re-seated and recalibrated (the trials above) | 599 s | 1 (`power_lost`) |
 
-- The first servo had worn: holding still at 90 degrees it drew 358 mA (90th percentile), where it drew 8 mA on Dec 10 ([`detect-qnx-real-20261210-230409.log`](results/detect-qnx-real-20261210-230409.log)), and the advisor flagged that current as an obstruction. The second servo draws 8 mA there.
+- The first servo was hunting: holding still at 90 degrees it drew 358 mA (90th percentile), where it drew 8 mA on Dec 10 ([`detect-qnx-real-20261210-230409.log`](results/detect-qnx-real-20261210-230409.log)), and the advisor flagged that current as an obstruction. The cause is not established: the second servo started hunting the same way after its hand trials, and the first held 90 degrees steadily again after resting for hours (checked on the bench, not recorded), which points to heat from long holds more than wear. The second servo draws 8 mA there.
 - `power_lost` is raised when the joint should be working (moving, or 3 degrees or more from its reference) but draws under 15 mA. The second servo's 3 came on slow moves between 41.5 and 57.9 degrees, at 9.8 to 14.3 mA. They are reported as they are; the threshold has not been changed to hide them.
 
-**Held back by hand, first servo** (Dec 11 00:37, before it wore, with its own calibration; [`results/detect-qnx-real-20261211-003737.log`](results/detect-qnx-real-20261211-003737.log)):
+**Held back by hand, first servo** (Dec 11 00:37, before it started hunting, with its own calibration; [`results/detect-qnx-real-20261211-003737.log`](results/detect-qnx-real-20261211-003737.log)):
 
 - No hand: 0 false alarms in 101 s.
 - With a hand: in all 10 of 10 trials the advisor raised `obstruction` and sent `HOLD`, and loopd took it. Each time the loop's target became where the arm was, 63.5 to 80.5 degrees, instead of 140.
@@ -109,6 +109,8 @@ The campaign above, under the analyzer (`results/e2-qnx-real-20261211-163713.vcd
 - In the 60 faults that did not cut the outputs (I2C driver crash and freeze, joint-driver crash, GPIO manager crash, AI crash and freeze), the longest gap between two servo pulses was 19.09 ms (pulses are set to 50 Hz): the servo never lost its signal, including while the I2C bus driver was dead.
 - In the 20 cuts the analyzer saw 1 rising edge on the servo line while the outputs were off: a single sample, high for 0.5 us, in the last loop kill (a servo pulse is about 1.4 ms). No servo pulse reached the servo while the outputs were off. We count it rather than filter it; the earlier capture of the same campaign (`results/e2-qnx-real-20261211-004905.vcd.gz`, before the bus fix) had none in its 40 cuts.
 - The analyzer's clock runs -6.1 ppm against the Pi's; after a straight-line fit every marker edge lies within 1 us of the time the Pi recorded for that fault.
+
+Not covered yet: a lost angle reading. The loop does not check the angle it reads for plausibility. When the servo's feedback wire lost contact on the bench, the reading jumped far outside the joint's range and the loop went on driving the servo from it, toward the end of its travel, until it was disarmed (checked on the bench, not recorded). A range check in the joint driver that requests safe would close this; it is not built.
 
 ## Same Pi, Two Kernels: QNX vs PREEMPT_RT
 

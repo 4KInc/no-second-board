@@ -26,12 +26,14 @@ Every row of the README's evidence table is filled from these files (QNX 8.0, fa
 
 ## Stated without a results file
 
-Two statements rest on a measurement whose output was not kept. It is true to the record in the commit message, but nothing in `results/` lets you check it:
+Four statements rest on a measurement whose output was not kept. Each is true to its record, but nothing in `results/` lets you check it:
 
 | Statement | Recorded in | Fix |
 |---|---|---|
 | Reading `vcgencmd` during the window ([comparison.md](comparison.md)) raised QNX's idle worst wake-up from 24-29 us to 50-53 us | commit `1152a06` message | none planned: the harness no longer reads during the window, which is the point of the statement |
 | A non-root process can neither set nor widen its priority subrange (`EPERM`), which is why the sandbox sets it while still root | commit `a44d2a9` message (bench probe on QNX 8.0, Dec 9) | could be kept as a results file by re-running the probe |
+| The first servo held 90 degrees steadily again after resting for hours (README, the AI on the real joint) | bench check, Dec 11 evening: 3 s holds at 40, 75 and 90 degrees | could be recorded with `jointrec` during a hold |
+| With the feedback wire off, the angle reading jumped outside the joint's range and the loop drove the servo toward the end of its travel (README, not covered yet) | bench observation, Dec 11 evening | a range check in the joint driver, with a test that unplugs the wire |
 
 The fault campaign's "sandboxed at every start" is now backed: since E3 the campaign saves the advisor's own sandbox reports in its results file (20 of 20 in `faults-qnx-fake-20261206-223156.json`).
 
@@ -204,10 +206,10 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | README.md | real joint 2: no advice refused | `detect-qnx-real-20261211-224358.log` | `- loopd refused none of the advisor's advice in this run.` |
 | README.md | real joint 2: obstacle too far | `detect-qnx-real-20261211-223104.log` | `so in 9 trials the arm reached 130 degrees or more and the recording shows no onset (the a` |
 | README.md | real joint 2: check trial | `detect-qnx-real-20261211-223850.log` | `a single trial to check where the obstacle sat (caught, 1 of 1)` |
-| README.md | no hand: detect-qnx-real-20261211-173507.log | `detect-qnx-real-20261211-173507.log` | `first, worn / 600 s / 12 (11 `obstruction`, 1 `power_lost`)` |
+| README.md | no hand: detect-qnx-real-20261211-173507.log | `detect-qnx-real-20261211-173507.log` | `first, hunting / 600 s / 12 (11 `obstruction`, 1 `power_lost`)` |
 | README.md | no hand: detect-qnx-real-20261211-185047.log | `detect-qnx-real-20261211-185047.log` | `second, horn first fitted / 600 s / 2 (`power_lost`)` |
 | README.md | no hand: detect-qnx-real-20261211-205024.log | `detect-qnx-real-20261211-205024.log` | `second, horn re-seated and recalibrated (the trials above) / 599 s / 1 (`power_lost`)` |
 | README.md | no hand: second servo's power_lost | `detect-qnx-real-20261211-185047.log`, `detect-qnx-real-20261211-205024.log` | `The second servo's 3 came on slow moves between 41.5 and 57.9 degrees, at 9.8 to 14.3 mA` |
-| README.md | worn servo: holding current | `detect-qnx-real-20261211-173507.log`, `detect-qnx-real-20261210-230409.log` | `holding still at 90 degrees it drew 358 mA (90th percentile), where it drew 8 mA on Dec 10` |
+| README.md | first servo hunting: holding current | `detect-qnx-real-20261211-173507.log`, `detect-qnx-real-20261210-230409.log` | `holding still at 90 degrees it drew 358 mA (90th percentile), where it drew 8 mA on Dec 10` |
 | README.md | second servo: holding current | `detect-qnx-real-20261211-205024.log` | `The second servo draws 8 mA there.` |
 | README.md | real joint: glance | `detect-qnx-real-20261211-224358.log`, `detect-qnx-real-20261211-003737.log`, `detect-qnx-real-20261211-205024.log` | `5 of 5 on the second servo (17-38 ms after onset) and 9 of 9 on the first; the loop took e` |

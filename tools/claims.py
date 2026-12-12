@@ -617,7 +617,7 @@ _sb = [t for t in d2b["trials"] if t["onset_ms"] is not None]
 claim("README.md", "real joint 2: check trial", DT2B,
       f"a single trial to check where the obstacle sat (caught, {sum(t['t_det_ms'] is not None for t in _sb)} of {len(_sb)})")
 
-NOHAND = [("detect-qnx-real-20261211-173507.log", "first, worn"),
+NOHAND = [("detect-qnx-real-20261211-173507.log", "first, hunting"),
           ("detect-qnx-real-20261211-185047.log", "second, horn first fitted"),
           ("detect-qnx-real-20261211-205024.log", "second, horn re-seated and recalibrated (the trials above)")]
 _pl = []
@@ -647,7 +647,7 @@ def _hold_p90(f, ref_mdeg):
     return v[int(0.9 * len(v))]
 
 
-claim("README.md", "worn servo: holding current", [NOHAND[0][0], DT_CLEAN],
+claim("README.md", "first servo hunting: holding current", [NOHAND[0][0], DT_CLEAN],
       f"holding still at 90 degrees it drew {_hold_p90(NOHAND[0][0], 90000)} mA (90th percentile), where it drew "
       f"{_hold_p90(DT_CLEAN, 90000)} mA on Dec 10")
 claim("README.md", "second servo: holding current", NOHAND[2][0],
@@ -660,6 +660,10 @@ claim("README.md", "real joint: glance", [DT2, DT, NOHAND[2][0]],
 
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [
+    ("README.md", "the first servo held 90 degrees steadily again after resting for hours",
+     "bench check on Dec 11 evening (3 s holds at 40, 75, 90 degrees), output not kept"),
+    ("README.md", "with the feedback wire off, the reading jumped outside the joint's range and the loop drove the servo toward the end of its travel",
+     "bench observation on Dec 11 evening, output not kept"),
     ("docs/comparison.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
      "commit 1152a06 message only; the runs were not kept"),
     ("README.md", "a non-root process can neither set nor widen the priority subrange (EPERM)",
