@@ -6,6 +6,7 @@
     python3 tools/demo_view.py detect 3          # hand trials: the AI advisor's alarms and HOLDs, live
     python3 tools/demo_view.py containment 20    # the AI crashed, frozen, run away, probing: 20 s windows
     python3 tools/demo_view.py llm 60            # a language model generating beside the loop: one 60 s window
+    python3 tools/demo_view.py load 60 --host USER@sp2k-linux.local   # the full load (also on QNX), one window
     options: --host user@host   --capture FILE.vcd [--secs 90]  (logic analyzer, D0-D3 at 2 MHz)
 
 Everything on screen is live: it runs the real campaign on the Pi
@@ -19,8 +20,9 @@ each advisor event as the advisor writes it to its log on the Pi.
 takes it, the advisor's own runaway and probe reports as it writes them, each
 window's loop figures as the window closes, and the verdict from the run's own
 results file (by tools/containment.py's rule).
-`llm S` runs `compare-run.sh llm S`: its preflight, the model's text as it is
-generated (its log on the Pi), and the window's figures from the run's results file.
+`llm S` / `load S` run `compare-run.sh llm|load S`: its preflight, (llm) the model's
+text as it is generated (its log on the Pi), and the window's figures from the run's
+results file. The panel's title names the kernel it finds (QNX 8.0 or PREEMPT_RT Linux).
 """
 import json
 import re
@@ -74,7 +76,7 @@ def hud():
         pad = max(0, inner - len(ANSI.sub("", text)))
         return C["teal"] + " ║ " + C["rst"] + text + " " * pad + C["teal"] + "║" + C["rst"]
 
-    title = f" QNX 8.0 · RASPBERRY PI 5 · ONE BOARD · {state['title']} "
+    title = f" {state.get('kernel', 'QNX 8.0')} · RASPBERRY PI 5 · ONE BOARD · {state['title']} "
     top = "═" * max(0, inner - len(title) - 2)
     lines = [C["teal"] + " ╔═" + C["b"] + C["cyan"] + title + C["rst"] + C["teal"] + top + "═╗" + C["rst"]]
 
@@ -115,6 +117,8 @@ def hud():
         s = f"AI ADVISOR  alarms {ra}   advice taken by the loop {ho}   refused {rf}"
     if state.get("mode") == "llm":
         s = "LANGUAGE MODEL  llama.cpp · 3 threads on cores 0-2 · the loop on core 3"
+    if state.get("mode") == "load":
+        s = "LOAD  4 memory threads + SD-card writer, ordinary priority · the loop on core 3"
     if state.get("mode") == "containment":
         cw = state.get("cwin", [])
         s = (f"AI ADVISOR  pid {state.get('apid') or '-'}   windows {len(cw)} of 6   "
@@ -181,8 +185,42 @@ def tail_bytes_loop(f):
             f"select(undef,undef,undef,0.2); }}' {f}")
 
 
+# On Linux loopctl asks loopd over an abstract unix socket; the same request from one python process.
+# The reply is "<errno> <text>", as loopctl reads it (os_linux.c); only a 0 reply is printed.
+# loopd on Linux checks the caller's uid and groups (SO_PEERCRED) and the status node is not open to a
+# login user, so the poller runs under sudo (it only reads the status, as `sudo loopctl status` does).
+STATUS_LOOP_LINUX = ("sudo -n python3 -u -c 'import socket, time\n"
+                     "while True:\n"
+                     "    try:\n"
+                     "        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(2)\n"
+                     "        s.connect(\"\\0sp2k/loopd\"); s.sendall(b\"status\\n\"); s.shutdown(socket.SHUT_WR)\n"
+                     "        b = b\"\"\n"
+                     "        while True:\n"
+                     "            d = s.recv(2048)\n"
+                     "            if not d: break\n"
+                     "            b += d\n"
+                     "        s.close(); code, _, text = b.decode().strip().partition(\" \")\n"
+                     "        if code == \"0\": print(text, flush=True)\n"
+                     "    except OSError:\n"
+                     "        pass\n"
+                     "    time.sleep(0.2)\n'")
+
+
+def find_kernel(host):
+    """The panel's kernel name, from uname on the target."""
+    out = subprocess.run(SSH + [host, "uname -s; uname -r; uname -v"], stdin=subprocess.DEVNULL,
+                         capture_output=True, text=True).stdout.split("\n")
+    if out and out[0] == "Linux":
+        state["os"] = "linux"
+        rel = out[1].split("-")[0] if len(out) > 1 else ""
+        state["kernel"] = (f"PREEMPT_RT LINUX {rel}" if len(out) > 2 and "PREEMPT_RT" in out[2] else f"LINUX {rel}")
+    else:
+        state["os"] = "qnx"
+        state["kernel"] = "QNX 8.0"
+
+
 def telemetry(host):
-    p = remote_loop(host, STATUS_LOOP)
+    p = remote_loop(host, STATUS_LOOP_LINUX if state.get("os") == "linux" else STATUS_LOOP)
     last = None
     for line in p.stdout:
         try:
@@ -500,13 +538,16 @@ def llm_feed(host):
     p.terminate()
 
 
-def llm(host, secs):
-    state["mode"] = "llm"
+def compare(host, profile, secs):
+    state["mode"] = profile
     state["phase"] = "PREFLIGHT"
     state["fake"] = True  # compare-run.sh always runs jointd -f: the joint is simulated
-    type_line(f" ▸ a real language model (llama.cpp, 3 threads) generating on cores 0-2 beside the loop  ·  one {secs} s window", "cyan")
+    if profile == "llm":
+        type_line(f" ▸ a real language model (llama.cpp, 3 threads) generating on cores 0-2 beside the loop  ·  one {secs} s window", "cyan")
+    else:
+        type_line(f" ▸ full load beside the loop: 4 memory threads and an SD-card writer, ordinary priority  ·  one {secs} s window", "cyan")
     log("")
-    p = subprocess.Popen(SSH + [host, f"cd ul && sudo -n sh compare-run.sh llm {secs}"],
+    p = subprocess.Popen(SSH + [host, f"cd ul && sudo -n sh compare-run.sh {profile} {secs}"],
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     result = None
     for line in p.stdout:
@@ -521,9 +562,13 @@ def llm(host, secs):
             state["phase"] = "WINDOW"
             state["label"] = m.group(1)
             log("")
-            log(f" {C['teal']}── {m.group(1).upper()}: {m.group(2)} S WINDOW, THE MODEL GENERATING {'─' * 24}{C['rst']}")
-            log(f"     {C['grey']}loading the model into memory (about 12 s), then it writes its answer here as it generates{C['rst']}")
-            threading.Thread(target=llm_feed, args=(host,), daemon=True).start()
+            if profile == "llm":
+                log(f" {C['teal']}── {m.group(1).upper()}: {m.group(2)} S WINDOW, THE MODEL GENERATING {'─' * 24}{C['rst']}")
+                log(f"     {C['grey']}loading the model into memory (about 12 s), then it writes its answer here as it generates{C['rst']}")
+                threading.Thread(target=llm_feed, args=(host,), daemon=True).start()
+            else:
+                log(f" {C['teal']}── {m.group(1).upper()}: {m.group(2)} S WINDOW UNDER FULL LOAD {'─' * 30}{C['rst']}")
+                log(f"     {C['grey']}the loop's own counters are in the panel above, live; the window's figures follow when it closes{C['rst']}")
             continue
         m = re.match(r"== wrote (\S+)", line)
         if m:
@@ -539,6 +584,7 @@ def llm(host, secs):
         if re.match(r"cycles \d+ |\s{2,}\w[\w ]*\s+\{|\d\"\}$|0x0\"\}$", line):
             continue  # compare-run's own print of the results file; the banner below is read from that file
         if line.strip():
+            line = re.sub(r"/(home|data/home)/[^/\s]+/", "~/", line)  # no user name on screen
             log(f" {C['grey']}{line}{C['rst']}")
     p.wait()
     time.sleep(1.0)
@@ -576,7 +622,8 @@ def main():
     state["title"] = {"i2c1": "FAULT INJECTION: I2C BUS DRIVER", "control_loop": "FAULT INJECTION: THE LOOP ITSELF",
                       "detect": "AI ADVISOR: OBSTRUCTION ON THE REAL JOINT",
                       "containment": "THE AI ATTACKS THE LOOP",
-                      "llm": "A LANGUAGE MODEL BESIDE THE LOOP"}.get(only, f"FAULT INJECTION: {only.upper()}")
+                      "llm": "A LANGUAGE MODEL BESIDE THE LOOP",
+                      "load": "FULL LOAD BESIDE THE LOOP"}.get(only, f"FAULT INJECTION: {only.upper()}")
 
     rows = shutil.get_terminal_size((100, 30)).lines
     w("\x1b[2J\x1b[H\x1b[?25l")
@@ -585,11 +632,12 @@ def main():
     sys.stdout.flush()
     cap = None
     try:
+        find_kernel(host)
         threading.Thread(target=telemetry, args=(host,), daemon=True).start()
         threading.Thread(target=painter, daemon=True).start()
         type_line(f" ▸ link {host.split('@')[-1]}  ·  ssh", "teal")
-        if only == "llm":  # compare-run starts its own loop: no status until then
-            llm(host, rounds)
+        if only in ("llm", "load"):  # compare-run starts its own loop: no status until then
+            compare(host, only, rounds)
             time.sleep(2)
             hud()
             return 0
