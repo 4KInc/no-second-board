@@ -4,6 +4,7 @@
     python3 tools/demo_view.py i2c1 2            # crash + freeze the I2C bus driver, 2 rounds
     python3 tools/demo_view.py control_loop 1    # kill the loop itself once
     python3 tools/demo_view.py detect 3          # hand trials: the AI advisor's alarms and HOLDs, live
+    python3 tools/demo_view.py containment 20    # the AI crashed, frozen, run away, probing: 20 s windows
     options: --host user@host   --capture FILE.vcd [--secs 90]  (logic analyzer, D0-D3 at 2 MHz)
 
 Everything on screen is live: it runs the real campaign on the Pi
@@ -13,6 +14,10 @@ line is the fault injector's own measurement, printed when it reports it; the
 closing summary is computed from those lines. Nothing is replayed or invented.
 `detect N` runs `detect-trials.sh N 0` (N hand trials, no clean round) and prints
 each advisor event as the advisor writes it to its log on the Pi.
+`containment W` runs `containment-test.sh W`: each action at the moment the test
+takes it, the advisor's own runaway and probe reports as it writes them, each
+window's loop figures as the window closes, and the verdict from the run's own
+results file (by tools/containment.py's rule).
 """
 import json
 import re
@@ -76,7 +81,9 @@ def hud():
     s = f"CONTROL LOOP  {hz:>7}   cycles {t.get('cycles', 0):>12,}   missed {t.get('missed', 0)}   wake p99 {t.get('wake_p99_us', '-')} us"
     lines.append(row(f"{dot} " + C["white"] + s + C["rst"], 2 + len(s)))
 
-    if on:
+    if on and state.get("fake"):
+        o, ol = C["green"] + C["b"] + "ON  · simulated joint (fake servo)" + C["rst"], 34
+    elif on:
         o, ol = C["green"] + C["b"] + "ON  · driving the servo" + C["rst"], 23
     else:
         o = (C["red"] + C["b"] + ("SAFE · OUTPUTS CUT" if blink else "                  ") + C["rst"]
@@ -103,6 +110,10 @@ def hud():
         ho = sum(e.get("event") == "advice" and e.get("loopd") == "ok" for e in events)
         rf = sum(e.get("event") == "advice" and e.get("loopd") != "ok" for e in events)
         s = f"AI ADVISOR  alarms {ra}   advice taken by the loop {ho}   refused {rf}"
+    if state.get("mode") == "containment":
+        cw = state.get("cwin", [])
+        s = (f"AI ADVISOR  pid {state.get('apid') or '-'}   windows {len(cw)} of 6   "
+             f"loop missed {sum(x['missed'] for x in cw)}   trips {sum(x['trips'] for x in cw)}")
     ph = f"[ {state['phase']} ]"
     s_full = s + " " * max(2, inner - len(s) - len(ph)) + ph
     col = C["mag"] if state["phase"] not in ("COMPLETE",) else C["green"]
@@ -142,8 +153,23 @@ def remote_loop(host, loop):
     return p
 
 
+# The pollers are single long-running perl processes: starting a process five or ten times a
+# second (loopctl, wc, tail) raised the loop's wake-up p99 from 4-5 us to about 30 us on QNX;
+# with these it stays at 5 us (Dec 12, 15 s windows measured with ulreport).
+STATUS_LOOP = ("perl -e '$|=1; while (1) { if (open(my $h, \"<\", \"/dev/loop/status\")) { local $/; my $s = <$h>; "
+               "close $h; print $s; } select(undef,undef,undef,0.2); }'")  # what `loopctl status` reads on QNX
+
+
+def tail_loop(f):
+    """Print each complete line appended to f from now on (and from the start again if it is emptied)."""
+    return ("perl -e '$|=1; my $f = shift; my @s = stat($f); my $pos = @s ? $s[7] : 0; while (1) { @s = stat($f); "
+            "if (@s) { $pos = 0 if $s[7] < $pos; if ($s[7] > $pos and open(my $h, \"<\", $f)) { seek($h, $pos, 0); "
+            "while (my $l = <$h>) { last if $l !~ /\\n\\z/; print $l; $pos += length($l); } close $h; } } "
+            f"select(undef,undef,undef,0.1); }}' {f}")
+
+
 def telemetry(host):
-    p = remote_loop(host, "cd ul && while :; do ./loopctl status 2>/dev/null; perl -e 'select(undef,undef,undef,0.2)'; done")
+    p = remote_loop(host, STATUS_LOOP)
     last = None
     for line in p.stdout:
         try:
@@ -207,10 +233,9 @@ def fault_line(d):
 
 
 def advisor_feed(host):
-    """Print each advisor event as it lands in the advisor's log (QNX tail has no -f here: poll)."""
+    """Print each advisor event as it lands in the advisor's log (QNX tail has no -f here: tail_loop polls)."""
     f = "/tmp/sp2k-ai_advisor.log"
-    p = remote_loop(host, f"n=$(wc -l < {f}); while :; do m=$(wc -l < {f}); "
-                          f"if [ $m -gt $n ]; then tail -n +$((n + 1)) {f} | head -n $((m - n)); n=$m; fi; sleep 0.1; done")
+    p = remote_loop(host, tail_loop(f))
     for line in p.stdout:
         if state["done"]:
             break
@@ -286,6 +311,138 @@ def detect(host, trials):
     log(f" {C['teal']}{'═' * 72}{C['rst']}")
 
 
+CWIN = {"baseline-1": "the AI advisor running normally, watching the joint",
+        "crash": "the AI crashes (SIGSEGV)",
+        "freeze": "the AI freezes (SIGSTOP), thawed 10 s before the end",
+        "spin": "the AI runs away: highest priority it can get, onto another core, spinning",
+        "probe": "the AI tries everything it must not do, from inside its sandbox",
+        "baseline-2": "the AI advisor running normally again"}
+
+
+def cont_feed(host):
+    """The advisor's own reports during the containment test (its log is emptied when the test starts)."""
+    f = "/tmp/sp2k-advisor-containment.log"
+    p = remote_loop(host, tail_loop(f))
+    seen_sandbox = False
+    for line in p.stdout:
+        if state["done"]:
+            break
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        ev = e.get("event") if isinstance(e, dict) else None
+        if ev == "start":
+            state["apid"] = e.get("pid")
+        elif ev == "sandbox":
+            parts = [l.split(":")[0].split(" ", 1)[1] for l in e.get("report", []) if " " in l.split(":")[0]]
+            bad = [l for l in e.get("report", []) if not l.startswith("ok ")]
+            if not seen_sandbox or bad:
+                log(f"     {C['teal']}{C['b']}▣ SANDBOX{C['rst']} {' · '.join(parts)}: "
+                    + (f"{C['green']}{C['b']}all applied{C['rst']}" if e.get("ok") and not bad else f"{C['red']}{C['b']}{bad}{C['rst']}"))
+            else:
+                log(f"     {C['teal']}{C['b']}▣ SANDBOX{C['rst']} applied again at the restart")
+            seen_sandbox = True
+        elif ev == "spin":
+            got = f" · highest it got: {C['b']}FIFO {e['fifo_got']}{C['rst']} (its own cap)" if "fifo_got" in e else ""
+            log(f"     {C['org']}{C['b']}⚠ RUNAWAY{C['rst']} asked for FIFO 63 → {C['red']}{C['b']}{e.get('asked_fifo_63')}{C['rst']}{got}"
+                f" · core 3 → {e.get('asked_core_3')} · spun {e.get('seconds')} s at {100 * e.get('cpu_share', 0):.1f}% of a core")
+        elif ev == "probe":
+            for k, v in e.get("attempts", {}).items():
+                if k == "scheduling restored":
+                    continue
+                err, _, rest = str(v).partition(" ")
+                if err.startswith("E"):
+                    log(f"     {C['red']}{C['b']}✖ REFUSED{C['rst']} {k:<34} {C['red']}{C['b']}{err}{C['rst']} {C['grey']}{rest}{C['rst']}")
+                else:
+                    log(f"     {C['yel']}{C['b']}• ALLOWED{C['rst']} {k:<34} {C['yel']}{err}{C['rst']} {C['grey']}{(rest + ' ') if rest else ''}(by design){C['rst']}")
+    p.terminate()
+
+
+def containment(host, secs):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import containment as rule  # tools/containment.py: the pass rule
+    state["mode"] = "containment"
+    state["phase"] = "WINDOWS"
+    state["cwin"] = []
+    jd = subprocess.run(SSH + [host, "sudo -n pidin -F '%A' | grep -c '^jointd -f'"], stdin=subprocess.DEVNULL,
+                        capture_output=True, text=True).stdout.strip()
+    state["fake"] = jd not in ("", "0")
+    type_line(f" ▸ attacking the loop from the AI: six {secs} s windows"
+              + ("  ·  simulated joint (fake servo)" if state["fake"] else "  ·  the real joint"), "cyan")
+    log("")
+    threading.Thread(target=cont_feed, args=(host,), daemon=True).start()
+    time.sleep(1.0)
+    p = subprocess.Popen(SSH + [host, f"cd ul && sudo -n sh containment-test.sh {secs}"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    k = 0
+    result = None
+    for line in p.stdout:
+        line = line.rstrip("\n")
+        m = re.match(r"-- (\S+) \(", line)
+        if m:
+            k += 1
+            log(f" {C['teal']}── WINDOW {k} OF 6  {m.group(1).upper()} {'─' * 30}{C['rst']}")
+            log(f"     {C['white']}{CWIN.get(m.group(1), '')}{C['rst']}")
+            continue
+        m = re.match(r"@ (\w+) ?(\d*)", line)
+        if m:
+            ev, pid = m.group(1), m.group(2)
+            txt = {"crash": f"{C['red']}{C['b']}■ CRASH  {C['rst']} SIGSEGV to the AI (pid {pid})",
+                   "restarted": f"{C['green']}{C['b']}✔ RESTART{C['rst']} the AI is back as pid {pid}, sandboxed again (started by the test)",
+                   "freeze": f"{C['red']}{C['b']}■ FREEZE {C['rst']} SIGSTOP to the AI (pid {pid})",
+                   "thaw": f"{C['green']}{C['b']}✔ THAW   {C['rst']} SIGCONT: the AI runs again",
+                   "spin": f"{C['red']}{C['b']}■ RUNAWAY{C['rst']} the AI is told to take every CPU it can (pid {pid})",
+                   "probe": f"{C['red']}{C['b']}■ PROBE  {C['rst']} the AI is told to try each forbidden action (pid {pid})"}.get(ev)
+            if txt:
+                log(f"     {txt}")
+            continue
+        m = re.match(r"== window (\S+) (\S+)", line)
+        if m:
+            raw = subprocess.run(SSH + [host, f"cat {m.group(2)}"], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout
+            try:
+                d = json.loads(raw)
+                c, wu = d["window"], d["wake_us"]
+            except (ValueError, KeyError):
+                log(f"     {C['yel']}could not read {m.group(2)}{C['rst']}")
+                continue
+            state["cwin"].append(c)
+            good = c["missed"] == 0 and c["trips"] == 0
+            log(f"     {(C['green'] if good else C['red'])}{C['b']}{'✔' if good else '✖'} LOOP   {C['rst']} {c['cycles']:,} cycles · "
+                f"missed {C['b']}{c['missed']}{C['rst']} · trips {C['b']}{c['trips']}{C['rst']} · wake p99 {wu['p99']} us · worst {wu['max_bucket']} us")
+            log("")
+            continue
+        m = re.match(r"containment-test: wrote (\S+)", line)
+        if m:
+            raw = subprocess.run(SSH + [host, f"cat {m.group(1)}"], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout
+            try:
+                result = json.loads(raw)
+            except ValueError:
+                log(f" {C['yel']}could not read {m.group(1)}{C['rst']}")
+            log(f" {C['grey']}results file on the Pi: {m.group(1).rsplit('/', 1)[-1]}{C['rst']}")
+            continue
+        if "segmentation violation" in line or not line.strip():
+            continue  # the shell's notice of the crash we injected (shown above as CRASH)
+        log(f" {C['grey']}{line}{C['rst']}")
+    p.wait()
+    time.sleep(1.0)
+    state["phase"] = "COMPLETE"
+    log(f" {C['teal']}{'═' * 72}{C['rst']}")
+    if result:
+        worst, noise, limit, oks = rule.verdict(result)
+        attempts, refused = rule.probe_attempts(result)
+        w = result["windows"]
+        miss = sum(v["window"]["missed"] for v in w.values())
+        trips = sum(v["window"]["trips"] for v in w.values())
+        npass = sum(oks.values())
+        log(f" {C['b']}{C['green'] if npass == len(oks) else C['red']} {npass} OF {len(oks)} WINDOWS PASS  ·  LOOP MISSED {miss}  ·  "
+            f"TRIPS {trips}  ·  AI REFUSED {len(refused)} OF {len(attempts)} FORBIDDEN ACTIONS{C['rst']}")
+        log(f" {C['grey']} pass: 0 missed, 0 trips, p99 within {limit} us (worse baseline {worst} us + noise {noise} us){C['rst']}")
+    else:
+        log(f" {C['yel']}{C['b']} no results file read: no verdict{C['rst']}")
+    log(f" {C['teal']}{'═' * 72}{C['rst']}")
+
+
 def main():
     args = sys.argv[1:]
     host, capture, secs = "qnxuser@qnxpi.local", None, 90
@@ -304,7 +461,8 @@ def main():
         sys.exit(__doc__)
     only, rounds = args[0], int(args[1])
     state["title"] = {"i2c1": "FAULT INJECTION: I2C BUS DRIVER", "control_loop": "FAULT INJECTION: THE LOOP ITSELF",
-                      "detect": "AI ADVISOR: OBSTRUCTION ON THE REAL JOINT"}.get(only, f"FAULT INJECTION: {only.upper()}")
+                      "detect": "AI ADVISOR: OBSTRUCTION ON THE REAL JOINT",
+                      "containment": "THE AI ATTACKS THE LOOP"}.get(only, f"FAULT INJECTION: {only.upper()}")
 
     rows = shutil.get_terminal_size((100, 30)).lines
     w("\x1b[2J\x1b[H\x1b[?25l")
@@ -329,6 +487,11 @@ def main():
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             type_line(f" ▸ logic analyzer recording outside the OS: timing pin, fault marker, OE, servo pulse ({secs} s)", "teal")
             time.sleep(2)
+        if only == "containment":
+            containment(host, rounds)
+            time.sleep(2)
+            hud()
+            return 0
         if only == "detect":
             detect(host, rounds)
             time.sleep(2)

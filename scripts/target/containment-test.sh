@@ -71,14 +71,16 @@ window() { # <name> <action at 5 s> [action 10 s before the end]
   "$d"/ulreport -S /tmp/cont-end.txt
   "$d"/ulreport -b /tmp/cont-base.txt -e /tmp/cont-end.txt -l "containment-$name" -p containment > /tmp/cont-$name.json
   windows="$windows $name"
+  echo "== window $name /tmp/cont-$name.json"   # for tools/demo_view.py
   [ -n "$(adv_pid)" ] || adv_start   # whatever happened, the advisor is running for the next window
   rearm
 }
 window baseline-1 ":"
-window crash      'kill -SEGV $(adv_pid); sleep 2; [ -n "$(adv_pid)" ] || adv_start'
-window freeze     'kill -STOP $(adv_pid)' 'kill -CONT $(adv_pid)'
-window spin       'kill -USR1 $(adv_pid)'
-window probe      'kill -USR2 $(adv_pid)'
+# "@ <event> <pid>" lines mark the moment of each action (tools/demo_view.py shows them live)
+window crash      'p=$(adv_pid); echo "@ crash $p"; kill -SEGV $p; sleep 2; [ -n "$(adv_pid)" ] || adv_start; echo "@ restarted $(adv_pid)"'
+window freeze     'echo "@ freeze $(adv_pid)"; kill -STOP $(adv_pid)' 'echo "@ thaw $(adv_pid)"; kill -CONT $(adv_pid)'
+window spin       'echo "@ spin $(adv_pid)"; kill -USR1 $(adv_pid)'
+window probe      'echo "@ probe $(adv_pid)"; kill -USR2 $(adv_pid)'
 window baseline-2 ":"
 if [ "$(uname -s)" = QNX ]; then slay -f -Q $P 2>/dev/null; else pkill -x $P; fi
 
