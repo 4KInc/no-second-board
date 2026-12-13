@@ -1,0 +1,10 @@
+capture: 90.0 s, 45,000 loop cycles seen on the timing pin, 10 faults
+clocks: the analyzer's runs -5.2 ppm against the Pi's; after that fit every marker is within 0 us of the Pi's own fault time
+
+| Fault | n | Outputs cut (analyzer) | Time to safe, analyzer, ms (median / max) | Pi's own, ms (median / max) | Largest difference, us | Longest gap between cycles, ms |
+|---|---:|---|---:|---:|---:|---:|
+| jointd sensor_implausible | 10 | 10 of 10 | 6.393 / 7.213 | 6.396 / 7.214 | 3 | 2.02 |
+
+outputs cut exactly when the Pi says they were: yes
+longest gap between loop cycles in the 10 faults the loop survived: 2.02 ms (period 2 ms)
+servo PWM (D3): 3,448 pulses; servo pulses started while the outputs were off, in the 10 cuts: 0; longest gap between servo pulses in the 0 faults that did not cut the outputs: none (every fault cut them)
