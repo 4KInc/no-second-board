@@ -1,0 +1,49 @@
+os QNX 8.0.0
+servo real
+trials 3
+clean_rounds 0
+# == clean: no hand on the joint, please (0 round(s), about 0 s)
+mark clean_start 120814586491889
+mark clean_end 120814601481852
+# == trials: put a hand in the joint's path when asked, let go when asked
+# -- trial 1 of 3: hand in the path at about 100 deg now; the joint moves in
+mark move_1 120821752076611
+#    moving to 140 (hold it back) ...
+mark release_1 120827787712833
+#    let go
+# -- trial 2 of 3: hand in the path at about 100 deg now; the joint moves in
+mark move_2 120836951133241
+#    moving to 140 (hold it back) ...
+mark release_2 120842988203704
+#    let go
+# -- trial 3 of 3: hand in the path at about 100 deg now; the joint moves in
+mark move_3 120852165658352
+#    moving to 140 (hold it back) ...
+mark release_3 120858207637667
+#    let go
+mark end 120863266065278
+== jointrec
+jointrec: 41382 samples recorded, 2143 skipped between polls
+== advisor
+{"event": "raised", "alarm": "obstruction", "t_ns": 120822374050926, "t_s": 73398.6, "pos_deg": 63.9, "current_ma": 626.4, "expected_ma": 79.5, "z": 11.3, "cell": 19, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 120822374050926, "t_s": 73398.6, "loopd": "ok"}
+{"event": "raised", "alarm": "stall", "t_ns": 120822474005870, "t_s": 73398.7, "pos_deg": 67.3, "current_ma": 483.8, "expected_ma": 80.0, "z": 9.5, "cell": 20, "global_model": false}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 120822984068370, "t_s": 73399.2, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 120824084005926, "t_s": 73400.3, "pos_deg": 58.3, "current_ma": 161.3, "expected_ma": 10.7, "z": 12.8, "cell": 15, "global_model": false}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 120829304005630, "t_s": 73405.5, "pos_deg": 39.5, "current_ma": 5.5, "expected_ma": 18.7, "z": -0.4, "cell": 9, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 120837634007204, "t_s": 73413.8, "pos_deg": 72.0, "current_ma": 539.8, "expected_ma": 112.2, "z": 6.7, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 120837634007204, "t_s": 73413.8, "loopd": "ok"}
+{"event": "raised", "alarm": "stall", "t_ns": 120837734017907, "t_s": 73413.9, "pos_deg": 71.8, "current_ma": 477.8, "expected_ma": 87.4, "z": 8.8, "cell": 23, "global_model": false}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 120838034194722, "t_s": 73414.3, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 120839134009074, "t_s": 73415.3, "pos_deg": 71.8, "current_ma": 313.4, "expected_ma": 18.7, "z": 7.9, "cell": 21, "global_model": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 120844564008833, "t_s": 73420.8, "pos_deg": 40.7, "current_ma": 44.0, "expected_ma": 75.5, "z": -0.6, "cell": 14, "global_model": false}
+{"event": "raised", "alarm": "obstruction", "t_ns": 120852784020907, "t_s": 73429.0, "pos_deg": 68.3, "current_ma": 592.3, "expected_ma": 79.7, "z": 10.6, "cell": 19, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 120852784020907, "t_s": 73429.0, "loopd": "ok"}
+{"event": "raised", "alarm": "stall", "t_ns": 120852884039111, "t_s": 73429.1, "pos_deg": 69.7, "current_ma": 431.7, "expected_ma": 80.0, "z": 8.3, "cell": 20, "global_model": false}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 120853184173630, "t_s": 73429.4, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 120854384535148, "t_s": 73430.6, "pos_deg": 66.6, "current_ma": 184.7, "expected_ma": 18.7, "z": 4.4, "cell": 18, "global_model": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 120859704500056, "t_s": 73435.9, "pos_deg": 41.0, "current_ma": 22.2, "expected_ma": 74.9, "z": -1.0, "cell": 14, "global_model": false}
+== advise
+{"holds":179,"backoffs":26,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":4},"episode":false,"anchor_mdeg":0,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== loop
+cycles 173440  missed 0  degraded 0  outputs ON (none, trips 22, arms 23)  wake max 62 us p99 18 us  work max 19 us  sample age 569 us  sp 90.000 ref 90.000 pos 89.700 deg  7 mA

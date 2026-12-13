@@ -1,0 +1,8 @@
+{
+  "os": "QNX", "kernel": "8.0.0 2026/06/05-16:21:14EDT", "servo": "real", "repeats": 1,
+  "faults": [
+    {"fault": "kill", "target": "control_loop", "pid": 2126073910, "new_pid": 67973174, "t_fault_ns": 87760946432037, "hold_ms": null, "dead_after_ms": 1.6, "back_after_ms": 1.7, "recovery_ms": 1.7, "tripped": true, "trip_reason": "heartbeat lost", "time_to_safe_ms": 6.577, "loop_restarted": true, "missed": null, "degraded": null, "cycles_across": 141, "outputs_after": "safe"}
+  ],
+  "advisor_log": [
+  ]
+}

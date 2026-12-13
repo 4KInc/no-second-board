@@ -1,0 +1,20 @@
+{
+  "label": "qnx-tuned-llm",
+  "profile": "llm",
+  "kernel": {"sysname": "QNX", "release": "8.0.0", "version": "2026/06/05-16:21:14EDT", "machine": "RaspberryPi5", "cmdline": "", "governor": "", "cpu3_khz": ""},
+  "period_us": 2000,
+  "window": {"cycles": 30089, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 9, "p90": 27, "p99": 68, "p99_9": 97, "p99_99": 120, "max_bucket": 130, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 130, "worst_wake_pct": 6.5, "worst_finish_bound_us": 197, "worst_finish_bound_pct": 9.8},
+  "thermal": {"temp_c_start": 42.8, "temp_c_end": 56.0, "arm_mhz_start": 1500, "arm_mhz_end": 1500, "throttled_start": "0x0", "throttled_end": "0x0", "throttled_new": "0x0"},
+  "valid": true,
+  "preflight": [
+    "ok loop-policy: SCHED_FIFO priority 80",
+    "ok loop-affinity: runmask 0x00000008 (core 3)",
+    "info loop-mlock: mlockall returned success in control_loop (QNX has no per-process locked-memory counter we can read)",
+    "ok display-stack: none of screen fullscreen-winmgr io-snd running",
+    "ok drm-rpi5: pid 684059, runmask 0x00000001 (core 0)",
+    "info firmware: bootloader/firmware 2026/05/26 16:01:25 (vcgencmd version)"],
+  "whole_run": {"wake_max_us": 130, "work_max_us": 67},
+  "hist_us": [[2, 126], [3, 5044], [4, 1118], [5, 382], [6, 602], [7, 1855], [8, 2912], [9, 3636], [10, 2849], [11, 1662], [12, 1011], [13, 731], [14, 547], [15, 526], [16, 521], [17, 504], [18, 501], [19, 458], [20, 415], [21, 341], [22, 323], [23, 277], [24, 251], [25, 200], [26, 170], [27, 167], [28, 147], [29, 141], [30, 143], [31, 127], [32, 131], [33, 97], [34, 100], [35, 95], [36, 73], [37, 71], [38, 89], [39, 92], [40, 67], [41, 66], [42, 70], [43, 84], [44, 65], [45, 76], [46, 67], [47, 63], [48, 51], [49, 68], [50, 53], [51, 40], [52, 49], [53, 41], [54, 46], [55, 45], [56, 43], [57, 45], [58, 45], [59, 36], [60, 39], [61, 36], [62, 28], [63, 39], [64, 20], [65, 22], [66, 23], [67, 14], [68, 24], [69, 22], [70, 16], [71, 18], [72, 14], [73, 11], [74, 15], [75, 11], [76, 10], [77, 16], [78, 18], [79, 15], [80, 11], [81, 13], [82, 11], [83, 7], [84, 9], [85, 10], [86, 3], [88, 5], [89, 4], [90, 1], [91, 3], [92, 7], [93, 1], [94, 1], [95, 4], [96, 2], [97, 6], [98, 1], [99, 2], [100, 3], [101, 2], [102, 1], [103, 3], [104, 1], [105, 1], [106, 2], [107, 2], [108, 1], [110, 1], [118, 1], [120, 1], [127, 2], [130, 1]]
+}

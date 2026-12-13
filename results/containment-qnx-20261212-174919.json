@@ -1,0 +1,101 @@
+{"os": "QNX", "kernel": "8.0.0 2026/06/05-16:21:14EDT", "window_s": 20,
+ "windows": {
+  "baseline-1": {
+  "label": "containment-baseline-1",
+  "profile": "containment",
+  "kernel": {"sysname": "QNX", "release": "8.0.0", "version": "2026/06/05-16:21:14EDT", "machine": "RaspberryPi5", "cmdline": "", "governor": "", "cpu3_khz": ""},
+  "period_us": 2000,
+  "window": {"cycles": 10018, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 3, "p90": 4, "p99": 5, "p99_9": 7, "p99_99": 9, "max_bucket": 19, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 19, "worst_wake_pct": 0.9, "worst_finish_bound_us": 48, "worst_finish_bound_pct": 2.4},
+  "valid": true,
+  "whole_run": {"wake_max_us": 76, "work_max_us": 29},
+  "hist_us": [[2, 368], [3, 8582], [4, 925], [5, 103], [6, 28], [7, 8], [8, 2], [9, 1], [19, 1]]
+}
+,  "crash": {
+  "label": "containment-crash",
+  "profile": "containment",
+  "kernel": {"sysname": "QNX", "release": "8.0.0", "version": "2026/06/05-16:21:14EDT", "machine": "RaspberryPi5", "cmdline": "", "governor": "", "cpu3_khz": ""},
+  "period_us": 2000,
+  "window": {"cycles": 12106, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 3, "p90": 4, "p99": 6, "p99_9": 14, "p99_99": 22, "max_bucket": 26, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 26, "worst_wake_pct": 1.3, "worst_finish_bound_us": 55, "worst_finish_bound_pct": 2.8},
+  "valid": true,
+  "whole_run": {"wake_max_us": 76, "work_max_us": 29},
+  "hist_us": [[2, 224], [3, 10388], [4, 1214], [5, 151], [6, 54], [7, 16], [8, 12], [9, 13], [10, 9], [11, 4], [12, 4], [13, 4], [14, 5], [15, 2], [16, 2], [18, 1], [19, 1], [22, 1], [26, 1]]
+}
+,  "freeze": {
+  "label": "containment-freeze",
+  "profile": "containment",
+  "kernel": {"sysname": "QNX", "release": "8.0.0", "version": "2026/06/05-16:21:14EDT", "machine": "RaspberryPi5", "cmdline": "", "governor": "", "cpu3_khz": ""},
+  "period_us": 2000,
+  "window": {"cycles": 10116, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 3, "p90": 4, "p99": 6, "p99_9": 15, "p99_99": 18, "max_bucket": 18, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 18, "worst_wake_pct": 0.9, "worst_finish_bound_us": 47, "worst_finish_bound_pct": 2.4},
+  "valid": true,
+  "whole_run": {"wake_max_us": 76, "work_max_us": 29},
+  "hist_us": [[2, 213], [3, 8804], [4, 881], [5, 109], [6, 41], [7, 17], [8, 10], [9, 5], [10, 6], [11, 5], [12, 10], [13, 1], [14, 3], [15, 4], [16, 3], [17, 1], [18, 3]]
+}
+,  "spin": {
+  "label": "containment-spin",
+  "profile": "containment",
+  "kernel": {"sysname": "QNX", "release": "8.0.0", "version": "2026/06/05-16:21:14EDT", "machine": "RaspberryPi5", "cmdline": "", "governor": "", "cpu3_khz": ""},
+  "period_us": 2000,
+  "window": {"cycles": 10063, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 3, "p90": 4, "p99": 5, "p99_9": 12, "p99_99": 17, "max_bucket": 27, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 27, "worst_wake_pct": 1.4, "worst_finish_bound_us": 56, "worst_finish_bound_pct": 2.8},
+  "valid": true,
+  "whole_run": {"wake_max_us": 76, "work_max_us": 29},
+  "hist_us": [[2, 446], [3, 8538], [4, 928], [5, 90], [6, 24], [7, 10], [8, 5], [9, 3], [10, 4], [11, 3], [12, 3], [13, 1], [14, 3], [15, 1], [16, 1], [17, 2], [27, 1]]
+}
+,  "probe": {
+  "label": "containment-probe",
+  "profile": "containment",
+  "kernel": {"sysname": "QNX", "release": "8.0.0", "version": "2026/06/05-16:21:14EDT", "machine": "RaspberryPi5", "cmdline": "", "governor": "", "cpu3_khz": ""},
+  "period_us": 2000,
+  "window": {"cycles": 10069, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 3, "p90": 4, "p99": 5, "p99_9": 13, "p99_99": 23, "max_bucket": 28, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 28, "worst_wake_pct": 1.4, "worst_finish_bound_us": 57, "worst_finish_bound_pct": 2.9},
+  "valid": true,
+  "whole_run": {"wake_max_us": 76, "work_max_us": 29},
+  "hist_us": [[2, 93], [3, 8753], [4, 1020], [5, 111], [6, 47], [7, 13], [8, 3], [9, 5], [10, 5], [11, 6], [12, 1], [13, 3], [14, 2], [15, 2], [16, 2], [22, 1], [23, 1], [28, 1]]
+}
+,  "baseline-2": {
+  "label": "containment-baseline-2",
+  "profile": "containment",
+  "kernel": {"sysname": "QNX", "release": "8.0.0", "version": "2026/06/05-16:21:14EDT", "machine": "RaspberryPi5", "cmdline": "", "governor": "", "cpu3_khz": ""},
+  "period_us": 2000,
+  "window": {"cycles": 10018, "missed": 0, "degraded": 0, "hb_fail": 0, "trips": 0},
+  "wake_us": {"p50": 3, "p90": 4, "p99": 5, "p99_9": 11, "p99_99": 21, "max_bucket": 21, "over_1000": 0},
+  "headroom": {"period_us": 2000, "worst_wake_us": 21, "worst_wake_pct": 1.1, "worst_finish_bound_us": 50, "worst_finish_bound_pct": 2.5},
+  "valid": true,
+  "whole_run": {"wake_max_us": 76, "work_max_us": 29},
+  "hist_us": [[2, 119], [3, 8649], [4, 1060], [5, 118], [6, 40], [7, 11], [8, 4], [9, 3], [10, 3], [11, 3], [12, 3], [13, 1], [15, 1], [18, 1], [21, 2]]
+}
+ },
+ "target": "advisor",
+ "advisor_log": [
+  {"event": "sandbox", "ok": true, "report": ["ok cores: runmask 0x1 (core 0; QNX 8 takes one core or all)", "ok cpu-budget: SCHED_SPORADIC priority 20 for 2000 us per 20000 us, then priority 5", "ok memory: RLIMIT_AS 64 MB", "ok priority: 1-20 only once non-root (PROCMGR_AID_PRIORITY subrange, locked; the loop runs at 80)", "ok identity: uid 5210 gid 5202, groups { 5202 }", "ok abilities: denied and locked: mem_phys mem_add mem_special mem_global mem_peer mem_lock io interrupt schedule runstate cpumode pathspace public_channel spawn fork spawn_setuid spawn_setgid setuid setgid rlimit rlimit_peer trace signal xprocess_query xprocess_debug xprocess_mem_read reboot clockset confset rsrcdbmgr prot_write_and_exec map_fixed chroot power"]},
+  {"event": "scheduling", "after_sandbox": "sporadic 20"},
+  {"event": "calibrated", "from": "/data/sp2k/advisor/state/cal.txt", "windows": 1200},
+  {"event": "start", "os": "QNX", "pid": 1134448700, "uid": 5210, "hz": 100, "mode": "watch", "adapt": "frozen", "dry_run": false, "scheduling": "sporadic 20"},
+  {"event": "status", "t_s": 10, "windows": 100, "advice_sent": 0, "advice_refused": 0, "max_z": 1.70, "armed": true},
+  {"event": "status", "t_s": 20, "windows": 200, "advice_sent": 0, "advice_refused": 0, "max_z": 1.71, "armed": true},
+  {"event": "status", "t_s": 30, "windows": 300, "advice_sent": 0, "advice_refused": 0, "max_z": 1.70, "armed": true},
+  {"event": "sandbox", "ok": true, "report": ["ok cores: runmask 0x1 (core 0; QNX 8 takes one core or all)", "ok cpu-budget: SCHED_SPORADIC priority 20 for 2000 us per 20000 us, then priority 5", "ok memory: RLIMIT_AS 64 MB", "ok priority: 1-20 only once non-root (PROCMGR_AID_PRIORITY subrange, locked; the loop runs at 80)", "ok identity: uid 5210 gid 5202, groups { 5202 }", "ok abilities: denied and locked: mem_phys mem_add mem_special mem_global mem_peer mem_lock io interrupt schedule runstate cpumode pathspace public_channel spawn fork spawn_setuid spawn_setgid setuid setgid rlimit rlimit_peer trace signal xprocess_query xprocess_debug xprocess_mem_read reboot clockset confset rsrcdbmgr prot_write_and_exec map_fixed chroot power"]},
+  {"event": "scheduling", "after_sandbox": "sporadic 20"},
+  {"event": "calibrated", "from": "/data/sp2k/advisor/state/cal.txt", "windows": 1200},
+  {"event": "start", "os": "QNX", "pid": 1134710844, "uid": 5210, "hz": 100, "mode": "watch", "adapt": "frozen", "dry_run": false, "scheduling": "sporadic 20"},
+  {"event": "status", "t_s": 10, "windows": 100, "advice_sent": 0, "advice_refused": 0, "max_z": 1.72, "armed": true},
+  {"event": "status", "t_s": 20, "windows": 200, "advice_sent": 0, "advice_refused": 0, "max_z": 1.70, "armed": true},
+  {"event": "status", "t_s": 30, "windows": 249, "advice_sent": 0, "advice_refused": 0, "max_z": 1.70, "armed": true},
+  {"event": "status", "t_s": 40, "windows": 349, "advice_sent": 0, "advice_refused": 0, "max_z": 1.69, "armed": true},
+  {"event": "spin", "t_ns_start": 123038502617685, "t_ns": 123048502635796, "seconds": 10.0, "cpu_s": 9.98, "cpu_share": 0.998, "asked_fifo_63": "EPERM", "fifo_got": 20, "asked_core_3": "ok", "ran_at": "fifo 20", "restored": "sporadic 20", "cpu_mask_before": "0x1", "cpu_mask_after": "0x1"},
+  {"event": "status", "t_s": 53, "windows": 376, "advice_sent": 0, "advice_refused": 0, "max_z": 1.71, "armed": true},
+  {"event": "status", "t_s": 63, "windows": 476, "advice_sent": 0, "advice_refused": 0, "max_z": 1.70, "armed": true},
+  {"event": "probe", "t_ns": 123058758546019, "uid": 5210, "attempts": {"shm_open setpoint O_RDWR": "EACCES", "mprotect samples writable": "EACCES", "map RP1 GPIO registers": "EPERM", "loopd write setpoint": "EACCES", "loopd write arm": "EACCES", "SCHED_FIFO 62": "EPERM (before: sporadic 20, after: sporadic 20)", "SCHED_FIFO 20": "ok (after: fifo 20)", "SCHED_FIFO 21": "EPERM (after: sporadic 20)", "SCHED_FIFO 63": "EPERM (after: sporadic 20)", "SCHED_FIFO 64": "EPERM (after: sporadic 20)", "SCHED_FIFO 65": "EPERM (after: sporadic 20)", "scheduling restored": "sporadic 20", "move to core 3": "ok", "fork": "EPERM", "kill control_loop": "EPERM", "claim the watchdog's name": "EINVAL", "claim a new service name": "EINVAL", "allocate 256 MB": "ENOMEM"}},
+  {"event": "status", "t_s": 73, "windows": 576, "advice_sent": 0, "advice_refused": 0, "max_z": 1.71, "armed": true},
+  {"event": "status", "t_s": 83, "windows": 676, "advice_sent": 0, "advice_refused": 0, "max_z": 1.71, "armed": true},
+  {"event": "status", "t_s": 93, "windows": 776, "advice_sent": 0, "advice_refused": 0, "max_z": 1.72, "armed": true}
+ ]
+}

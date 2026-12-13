@@ -1,0 +1,9 @@
+{
+  "os": "QNX", "kernel": "8.0.0 2026/06/05-16:21:14EDT", "servo": "real", "repeats": 1,
+  "faults": [
+    {"fault": "crash", "target": "i2c-dwc-rpi5", "pid": 134037551, "new_pid": 0, "t_fault_ns": 59178058828907, "hold_ms": null, "dead_after_ms": 1.2, "back_after_ms": 10.5, "recovery_ms": 10.5, "tripped": false, "trip_reason": "", "time_to_safe_ms": null, "loop_restarted": false, "missed": 0, "degraded": 4, "cycles_across": 156, "outputs_after": "on"},
+    {"fault": "freeze", "target": "i2c-dwc-rpi5", "pid": 295677999, "new_pid": 0, "t_fault_ns": 59180528175074, "hold_ms": 500, "ended_by": "SIGKILL after the hold", "dead_after_ms": 500.8, "back_after_ms": 501.4, "recovery_ms": 0.5, "tripped": false, "trip_reason": "", "time_to_safe_ms": null, "loop_restarted": false, "missed": 0, "degraded": 13, "cycles_across": 401, "outputs_after": "on"}
+  ],
+  "advisor_log": [
+  ]
+}

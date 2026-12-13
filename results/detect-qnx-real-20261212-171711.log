@@ -1,0 +1,46 @@
+os QNX 8.0.0
+servo real
+trials 3
+clean_rounds 0
+# == clean: no hand on the joint, please (0 round(s), about 0 s)
+mark clean_start 121038060042241
+mark clean_end 121038071723907
+# == trials: put a hand in the joint's path when asked, let go when asked
+# -- trial 1 of 3: hand in the path at about 100 deg now; the joint moves in
+mark move_1 121045204658426
+#    moving to 140 (hold it back) ...
+mark release_1 121051245828074
+#    let go
+# -- trial 2 of 3: hand in the path at about 100 deg now; the joint moves in
+mark move_2 121060438860667
+#    moving to 140 (hold it back) ...
+mark release_2 121066500775537
+#    let go
+# -- trial 3 of 3: hand in the path at about 100 deg now; the joint moves in
+mark move_3 121075674676685
+#    moving to 140 (hold it back) ...
+mark release_3 121081713430926
+#    let go
+mark end 121086766169074
+== jointrec
+jointrec: 41305 samples recorded, 2138 skipped between polls
+== advisor
+{"event": "raised", "alarm": "obstruction", "t_ns": 121045894007370, "t_s": 73622.1, "pos_deg": 73.3, "current_ma": 588.1, "expected_ma": 114.1, "z": 7.4, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 121045894007370, "t_s": 73622.1, "loopd": "ok"}
+{"event": "raised", "alarm": "stall", "t_ns": 121045994026019, "t_s": 73622.2, "pos_deg": 72.8, "current_ma": 454.5, "expected_ma": 87.1, "z": 8.3, "cell": 23, "global_model": false}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 121046294009889, "t_s": 73622.5, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 121046794012630, "t_s": 73623.0, "pos_deg": 72.5, "current_ma": 459.9, "expected_ma": 18.7, "z": 11.8, "cell": 21, "global_model": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 121053014080426, "t_s": 73629.2, "pos_deg": 38.9, "current_ma": 20.6, "expected_ma": 18.7, "z": 0.1, "cell": 9, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 121060924006167, "t_s": 73637.1, "pos_deg": 61.4, "current_ma": 424.4, "expected_ma": 79.7, "z": 7.1, "cell": 19, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 121060924006167, "t_s": 73637.1, "loopd": "ok"}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 121068024045426, "t_s": 73644.2, "pos_deg": 39.4, "current_ma": 6.1, "expected_ma": 18.7, "z": -0.3, "cell": 9, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 121076424011889, "t_s": 73652.6, "pos_deg": 77.5, "current_ma": 542.2, "expected_ma": 113.9, "z": 6.7, "cell": 22, "global_model": false}
+{"event": "raised", "alarm": "stall", "t_ns": 121076424011889, "t_s": 73652.6, "pos_deg": 77.5, "current_ma": 542.2, "expected_ma": 113.9, "z": 6.7, "cell": 22, "global_model": false}
+{"event": "advice", "sent": "HOLD", "t_ns": 121076424011889, "t_s": 73652.6, "loopd": "ok"}
+{"event": "advice", "sent": "BACKOFF -3.0", "t_ns": 121076824007611, "t_s": 73653.0, "loopd": "ok"}
+{"event": "cleared", "alarm": "stall", "t_ns": 121077424017574, "t_s": 73653.6, "pos_deg": 76.4, "current_ma": 262.1, "expected_ma": 18.7, "z": 6.5, "cell": 21, "global_model": true}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 121083224014833, "t_s": 73659.4, "pos_deg": 51.4, "current_ma": 151.0, "expected_ma": 98.5, "z": 0.9, "cell": 17, "global_model": false}
+== advise
+{"holds":182,"backoffs":28,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":4},"episode":false,"anchor_mdeg":0,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== loop
+cycles 65217  missed 0  degraded 0  outputs ON (none, trips 23, arms 24)  wake max 66 us p99 24 us  work max 20 us  sample age 188 us  sp 90.000 ref 90.000 pos 90.196 deg  6 mA
