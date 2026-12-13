@@ -467,6 +467,11 @@ claim("README.md", "same firmware: display stack off core 3", [SF["qnx load"], S
 claim("README.md", "same firmware: under load", [SF["linux-rt-tuned load"], SF["qnx-tuned load"]],
       f"median {W('linux-rt-tuned load', 'p50')} against {W('qnx-tuned load', 'p50')} us, p99 {W('linux-rt-tuned load', 'p99')} "
       f"against {W('qnx-tuned load', 'p99')} us, worst {W('linux-rt-tuned load', 'max_bucket')} against {W('qnx-tuned load', 'max_bucket')} us")
+claim("docs/evidence.md", "comparison row", list(SF.values()),
+      f"idle p99 {W('qnx-tuned idle', 'p99')} / {W('linux-rt-tuned idle', 'p99')} us, worst {W('qnx-tuned idle', 'max_bucket')} / "
+      f"{W('linux-rt-tuned idle', 'max_bucket')} us. Full load p50 {W('qnx-tuned load', 'p50')} / {W('linux-rt-tuned load', 'p50')}, "
+      f"p99 {W('qnx-tuned load', 'p99')} / {W('linux-rt-tuned load', 'p99')}, worst {W('qnx-tuned load', 'max_bucket')} / "
+      f"{W('linux-rt-tuned load', 'max_bucket')} us. Stock `qnx` on the same bootloader {W('qnx load', 'max_bucket')} us worst under load")
 claim("docs/comparison.md", "same firmware: firmware moved QNX under load", [SF["qnx load"]] + LOAD,
       f"stock QNX's worst wake-up under full load was {W('qnx load', 'max_bucket')} us on the 2026-05-26 bootloader, "
       f"against {ql[0]}-{ql[-1]} us on the one the board came with")
