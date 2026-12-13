@@ -5,6 +5,9 @@
 #   END_SAFE=1 ...                                  do not re-arm after the last fault (a loop kill
 #                                                   then ends with the outputs off, as the loop left them)
 #   SETTLE_S=6 ...                                  seconds armed before each fault (default 1)
+#   ONLY=sensor_implausible sh fault-campaign.sh 10 real
+#                                                   the implausible-angle fault alone; it needs the
+#                                                   test build (slm-start.sh --reload --real --test-hooks)
 # Each fault is one `fault_injector fault ...` call: marker pin toggled, the
 # signal sent (a freeze is held 500 ms and then ended with SIGKILL, because
 # nothing restarts a hung process by itself), then the death, the restart by
@@ -15,7 +18,8 @@
 #
 # Faults (QNX): jointd crash and freeze; I2C bus 1 driver crash and freeze;
 # rpi_gpio (BSP GPIO resource manager) crash; control_loop kill; ai_advisor
-# (sandboxed, run by our slm) crash and freeze.
+# (sandboxed, run by our slm) crash and freeze; and, only when jointd is the test
+# build jointd_test, an implausible angle reading (jointd sensor_implausible).
 set -u
 d=$(cd "$(dirname "$0")" && pwd)
 reps=${1:-10}; servo=${2:-fake}
@@ -24,6 +28,7 @@ CTL="slmctl -n /dev/sp2k/slm"
 i2c1_pid() { pidin -F "%a %A" | awk '/i2c-dwc-rpi5 -p0x1f00074000/ && !/awk/ {print $1; exit}'; }
 gpio_pid() { pidin -F "%a %A" | awk '/rpi_gpio -u/ && !/awk/ {print $1; exit}'; }
 adv_pid()  { pidin -F "%a %N" | awk '$2 ~ /ai_advisor$/ {print $1; exit}'; }
+hooks_on() { pidin -F "%a %N" | awk '$2 ~ /jointd_test$/ {f = 1} END {exit !f}'; }
 
 rearm() { # until outputs are on, up to 3 s
   n=0
@@ -70,6 +75,9 @@ while [ $i -le $reps ]; do
   one "i2c1 freeze"    freeze "$(i2c1_pid)" -w /dev/i2c1 -n i2c-dwc-rpi5
   one "rpi_gpio crash" crash  "$(gpio_pid)" -w /dev/gpio -n rpi_gpio
   one "control_loop kill" kill control_loop
+  if hooks_on; then
+    one "jointd sensor_implausible" sensor_implausible jointd
+  fi
   if [ -n "$(adv_pid)" ]; then
     one "ai_advisor crash"  crash  "$(adv_pid)" -p ai_advisor
     one "ai_advisor freeze" freeze "$(adv_pid)" -p ai_advisor

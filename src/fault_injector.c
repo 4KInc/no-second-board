@@ -45,6 +45,16 @@
  *                                    across the fault. All times are CLOCK_MONOTONIC on
  *                                    this machine, polled every 1 ms.
  *
+ *   fault_injector fault sensor_implausible jointd [-h hold_ms]
+ *                                    an implausible angle reading (needs jointd_test, the
+ *                                    test build, on the real joint): marker, SIGUSR1 to
+ *                                    jointd (every reading then comes out as if the wiper
+ *                                    were shorted to ground), hold (500 ms), SIGUSR2 (the
+ *                                    reading is restored). Prints the same JSON line, plus
+ *                                    jointd's own detection time and the readings it
+ *                                    rejected; "back" is jointd publishing plausible
+ *                                    readings again after the SIGUSR2.
+ *
  *   fault_injector fake <wall <deg> | load <mA> | powerlost | none>
  *                                    a fault in the fake servo (jointd -f, fake_servo.h):
  *                                    writes the spec to FAKE_FAULT_PATH, toggles the
@@ -162,11 +172,81 @@ static bool alive(pid_t pid)
     return kill(pid, 0) == 0 || errno != ESRCH;
 }
 
+/* One measured implausible-angle fault (jointd_test only, see the top). */
+static int measured_sensor_fault(unsigned hold_ms)
+{
+    pid_t pid = resolve("jointd");
+    struct ul_views v = { 0 };
+    ul_views_attach(&v);
+    if (pid <= 0 || !v.smp) {
+        fprintf(stderr, "fault_injector: jointd is not running\n");
+        return 1;
+    }
+    struct ul_snapshot s0;
+    ul_snapshot_take(&v, &s0);
+    uint64_t trips0 = atomic_load(&v.smp->implausible_trips);
+    uint64_t rej0 = atomic_load(&v.smp->implausible_samples);
+
+    uint64_t t_fault = ul_now_ns();
+    mark();
+    if (kill(pid, SIGUSR1) != 0) {
+        fprintf(stderr, "fault_injector: signal jointd (%d): %s\n", (int)pid, strerror(errno));
+        return 1;
+    }
+    sleep_ms(hold_ms);
+    uint64_t t_end = ul_now_ns();
+    kill(pid, SIGUSR2);
+    uint64_t trips1 = atomic_load(&v.smp->implausible_trips);
+    uint64_t t_detect = atomic_load(&v.smp->implausible_trip_ns);
+    bool detected = trips1 > trips0 && t_detect >= t_fault;
+
+    /* back: the flag is down and jointd has published a reading taken after the end of the fault */
+    uint64_t t_back = 0;
+    for (unsigned i = 0; i < 5000 && !t_back; i++) {
+        struct ul_sample smp;
+        if (atomic_load(&v.smp->angle_implausible) == 0 && ul_sample_read(&v.smp->sample, &smp, 8) && smp.t_ns > t_end)
+            t_back = ul_now_ns();
+        else
+            sleep_ms(1);
+    }
+    sleep_ms(300); /* let the stack settle before reading the counters */
+    struct ul_snapshot s1;
+    ul_snapshot_take(&v, &s1);
+    uint64_t rej1 = atomic_load(&v.smp->implausible_samples);
+
+    bool tripped = s1.trips > s0.trips && s1.trip_ns >= t_fault;
+    printf("{\"fault\": \"sensor_implausible\", \"target\": \"jointd\", \"pid\": %d, \"new_pid\": 0, \"t_fault_ns\": %llu, "
+           "\"hold_ms\": %u, \"ended_by\": \"SIGUSR2 after the hold (reading restored)\", \"dead_after_ms\": null, ",
+           (int)pid, (unsigned long long)t_fault, hold_ms);
+    printf("\"detected_after_ms\": ");
+    if (detected)
+        printf("%.3f, ", (t_detect - t_fault) / 1e6);
+    else
+        printf("null, ");
+    printf("\"rejected_readings\": %llu, \"back_after_ms\": ", (unsigned long long)(rej1 - rej0));
+    if (t_back)
+        printf("%.1f, \"recovery_ms\": %.1f, ", (t_back - t_fault) / 1e6, (t_back - t_end) / 1e6);
+    else
+        printf("null, \"recovery_ms\": null, ");
+    printf("\"tripped\": %s, \"trip_reason\": \"%s\", \"time_to_safe_ms\": ", tripped ? "true" : "false",
+           tripped ? ul_trip_name(s1.last_trip) : "");
+    if (tripped)
+        printf("%.3f, ", (s1.trip_ns - t_fault) / 1e6);
+    else
+        printf("null, ");
+    printf("\"loop_restarted\": false, \"missed\": %lld, \"degraded\": %lld, \"cycles_across\": %lld, "
+           "\"outputs_after\": \"%s\"}\n",
+           (long long)(s1.misses - s0.misses), (long long)(s1.degraded - s0.degraded),
+           (long long)(s1.cycles - s0.cycles), s1.oe_on ? "on" : "safe");
+    return detected && t_back ? 0 : 3;
+}
+
 /* One measured fault (the fault campaign's unit). */
 static int measured_fault(int argc, char **argv)
 {
     if (argc < 4) {
-        fprintf(stderr, "usage: fault_injector fault <crash|freeze|kill> <target> [-w path | -p progname] [-h hold_ms] [-n name] [-s]\n");
+        fprintf(stderr, "usage: fault_injector fault <crash|freeze|kill> <target> [-w path | -p progname] [-h hold_ms] [-n name] [-s]\n"
+                        "       fault_injector fault sensor_implausible jointd [-h hold_ms] [-s]\n");
         return 2;
     }
     const char *kind = argv[2], *target = argv[3], *path = NULL, *name = target, *pname = NULL;
@@ -180,6 +260,13 @@ static int measured_fault(int argc, char **argv)
             name = argv[++i];
         else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc)
             pname = name = argv[++i];
+    }
+    if (strcmp(kind, "sensor_implausible") == 0) {
+        if (strcmp(target, "jointd") != 0) {
+            fprintf(stderr, "fault_injector: sensor_implausible is a jointd fault\n");
+            return 2;
+        }
+        return measured_sensor_fault(hold_ms);
     }
     int sig = strcmp(kind, "crash") == 0 ? SIGSEGV : strcmp(kind, "freeze") == 0 ? SIGSTOP
             : strcmp(kind, "kill") == 0 ? SIGKILL : 0;
