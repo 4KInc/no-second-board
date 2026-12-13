@@ -2,7 +2,7 @@
 
 **An AI and a safety-critical control loop sharing one Raspberry Pi 5, with measured freedom from interference on QNX 8.0.**
 
-QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not certified: an architecture demonstrator.
+QNX Global Hackathon entry (Robotics & Medical).
 
 > **Results at a glance** (QNX 8.0, Raspberry Pi 5, fake servo unless marked real joint, every figure from a file in [`results/`](results/))
 > - **8 hours under memory load: 0 missed deadlines in 14,400,127 cycles** of the 500 Hz loop.
