@@ -80,7 +80,8 @@ def analyze(vcd, fj):
     # the two crystals differ by a few ppm: fit analyzer time = a + b * Pi time
     pi = [f["t_fault_ns"] / 1e9 for f in camp]
     mp, mm = statistics.fmean(pi), statistics.fmean(marks)
-    slope = sum((x - mp) * (y - mm) for x, y in zip(pi, marks)) / sum((x - mp) ** 2 for x in pi)
+    # one fault (a filmed take) leaves nothing to fit: the clocks are then taken as running at the same rate
+    slope = (sum((x - mp) * (y - mm) for x, y in zip(pi, marks)) / sum((x - mp) ** 2 for x in pi)) if len(pi) > 1 else 1.0
     icpt = mm - slope * mp
     resid = [abs(m - (icpt + slope * x)) for m, x in zip(marks, pi)]
     if max(resid) > 1e-4:
@@ -112,9 +113,9 @@ def analyze(vcd, fj):
         "ppm": (slope - 1) * 1e6, "marker_resid_us": max(resid) * 1e6,
         "trips_agree": all((r["ext_time_to_safe_ms"] is not None) == r["sw_tripped"] for r in out),
         "trips": len(both),
-        "max_diff_us": max(abs(r["ext_time_to_safe_ms"] - r["sw_time_to_safe_ms"]) for r in both) * 1e3,
+        "max_diff_us": max((abs(r["ext_time_to_safe_ms"] - r["sw_time_to_safe_ms"]) for r in both), default=0.0) * 1e3,
         "survived": len(survived),
-        "survived_max_gap_ms": max(r["ext_longest_cycle_gap_ms"] for r in survived),
+        "survived_max_gap_ms": max((r["ext_longest_cycle_gap_ms"] for r in survived), default=None),
         "pwm": bool(pwm), "pwm_pulses": len(pwm),
     }
     if pwm:
@@ -151,8 +152,9 @@ def main():
               f"{max(r['ext_longest_cycle_gap_ms'] for r in rs):.2f} |")
     print()
     print(f"outputs cut exactly when the Pi says they were: {'yes' if sm['trips_agree'] else 'NO'}")
-    print(f"longest gap between loop cycles in the {sm['survived']} faults the loop survived: "
-          f"{sm['survived_max_gap_ms']:.2f} ms (period 2 ms)")
+    if sm["survived"]:
+        print(f"longest gap between loop cycles in the {sm['survived']} faults the loop survived: "
+              f"{sm['survived_max_gap_ms']:.2f} ms (period 2 ms)")
     if sm["pwm"]:
         print(f"servo PWM (D3): {sm['pwm_pulses']:,} pulses; servo pulses started while the outputs were off, "
               f"in the {sm['pwm_cuts']} cuts: {sm['pwm_pulses_while_off']}; longest gap between servo pulses in the "
