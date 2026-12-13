@@ -85,6 +85,8 @@ Groups: `sp2k-op` (gid 5201) and `sp2k-advise` (gid 5202), created by [`advise-g
 
 `ai_advisor -Z` calls `os_sandbox_self()` ([`include/os.h`](../include/os.h)) as root before it does anything else; each kernel uses its own mechanisms. Only the protections that differ between the kernels, and how each is enforced, are listed; "measured" means from [`containment-test.sh`](../scripts/target/containment-test.sh)'s probe, run inside the sandbox.
 
+<p align="center"><img src="media/priority-eperm.gif" alt="" width="720"><br><sub>The sandbox at work: the advisor asks for priority 63 and QNX refuses with <code>EPERM</code>, its cap is its own priority, 20 (sped up, from the containment test in the demo video). <a href="../results/containment-qnx-20261212-174919.json">run</a></sub></p>
+
 | Protection | QNX 8.0 (measured: `results/containment-qnx-20261206-200901.json`) | Linux (measured: `results/containment-linux-20261207-220114.json`) |
 |---|---|---|
 | CPU budget | `SCHED_SPORADIC`: priority 20 for 2 ms per 20 ms, then 5. **Not a boundary against a hostile advisor**: it may change its own policy (measured: it switched itself to `SCHED_FIFO` 63). What holds is the priority cap below | cgroup v2 `cpu.max` 2 ms per 20 ms on its own cgroup, which it cannot leave without privileges; `SCHED_OTHER` nice 10 |

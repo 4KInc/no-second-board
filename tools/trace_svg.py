@@ -32,6 +32,7 @@ def level_at(ev, t):
 
 def main(vcd, camp, target, fault, before, after, out, nth=1):
     ev, _ = e2.parse_vcd(vcd)
+    lanes = [ln for ln in LANES if ln[0] in ev]   # the fake-servo captures have no servo channel
     rows, _ = e2.analyze(vcd, camp)
     marks = e2.marker_faults(ev["D1"])
     idx = [i for i, r in enumerate(rows) if r["target"] == target and r["fault"] == fault][nth - 1]
@@ -41,19 +42,20 @@ def main(vcd, camp, target, fault, before, after, out, nth=1):
     def x(t):
         return X0 + (t - t0) / (t1 - t0) * (X1 - X0)
 
-    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+    h = H - (len(LANES) - len(lanes)) * LANE_H
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" width="{W}" height="{h}" '
            f'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">',
-           f'<rect width="{W}" height="{H}" rx="8" fill="{SURFACE}"/>']
+           f'<rect width="{W}" height="{h}" rx="8" fill="{SURFACE}"/>']
     # time grid every 10 ms, relative to the fault
     step = 10 if before + after <= 150 else 20
     k = -(before // step) * step
     while k <= after:
         xx = x(m + k / 1e3)
-        svg.append(f'<line x1="{xx:.1f}" y1="{TOP - 8}" x2="{xx:.1f}" y2="{TOP + 4 * LANE_H - 10}" stroke="{GRID}" stroke-width="1"/>')
-        svg.append(f'<text x="{xx:.1f}" y="{TOP + 4 * LANE_H + 6}" fill="{TEXT2}" font-size="12" text-anchor="middle">{k:+d} ms</text>'
-                   if k else f'<text x="{xx:.1f}" y="{TOP + 4 * LANE_H + 6}" fill="{TEXT}" font-size="12" text-anchor="middle">fault</text>')
+        svg.append(f'<line x1="{xx:.1f}" y1="{TOP - 8}" x2="{xx:.1f}" y2="{TOP + len(lanes) * LANE_H - 10}" stroke="{GRID}" stroke-width="1"/>')
+        svg.append(f'<text x="{xx:.1f}" y="{TOP + len(lanes) * LANE_H + 6}" fill="{TEXT2}" font-size="12" text-anchor="middle">{k:+d} ms</text>'
+                   if k else f'<text x="{xx:.1f}" y="{TOP + len(lanes) * LANE_H + 6}" fill="{TEXT}" font-size="12" text-anchor="middle">fault</text>')
         k += step
-    for n, (ch, label, color) in enumerate(LANES):
+    for n, (ch, label, color) in enumerate(lanes):
         base = TOP + n * LANE_H + LEVEL
         svg.append(f'<text x="{X0 - 12}" y="{base - 6}" fill="{TEXT}" font-size="13" text-anchor="end">{label}</text>')
         edges = [(t, v) for t, v in ev.get(ch, []) if t0 < t < t1]
@@ -72,26 +74,28 @@ def main(vcd, camp, target, fault, before, after, out, nth=1):
         svg.append(f'<polyline points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in pts)}" fill="none" stroke="{color}" '
                    f'stroke-width="2" stroke-linejoin="round"/>')
     # the fault instant
-    svg.append(f'<line x1="{x(m):.1f}" y1="{TOP - 12}" x2="{x(m):.1f}" y2="{TOP + 4 * LANE_H - 10}" stroke="{TEXT}" '
+    svg.append(f'<line x1="{x(m):.1f}" y1="{TOP - 12}" x2="{x(m):.1f}" y2="{TOP + len(lanes) * LANE_H - 10}" stroke="{TEXT}" '
                f'stroke-width="1.5" stroke-dasharray="4 3"/>')
     # headline, from the capture
     name = {"control_loop kill": "The loop killed", "i2c-dwc-rpi5 crash": "The I2C bus driver crashed",
-            "i2c-dwc-rpi5 freeze": "The I2C bus driver frozen",
+            "i2c-dwc-rpi5 freeze": "The I2C bus driver frozen", "jointd freeze": "The joint driver frozen",
             "jointd sensor_implausible": "A lost angle reading"}.get(f"{target} {fault}", f"{target} {fault}")
     if row["ext_time_to_safe_ms"] is not None:
         rise = m + row["ext_time_to_safe_ms"] / 1e3
         y_oe = TOP + 2 * LANE_H + 4
         svg.append(f'<line x1="{x(m):.1f}" y1="{y_oe}" x2="{x(rise):.1f}" y2="{y_oe}" stroke="{TEXT}" stroke-width="1.5"/>')
-        svg.append(f'<text x="{x(rise) + 8:.1f}" y="{y_oe + 16}" fill="{TEXT}" font-size="13">outputs off after '
-                   f'{row["ext_time_to_safe_ms"]:.3f} ms</text>')
-        sub = (f"outputs cut {row['ext_time_to_safe_ms']:.3f} ms after the fault, "
-               f"{row.get('pwm_pulses_while_off', 0)} servo pulses while off")
+        right = x(rise) + 190 < W - 10
+        svg.append(f'<text x="{x(rise) + (8 if right else -8):.1f}" y="{y_oe + 16}" fill="{TEXT}" font-size="13" '
+                   f'text-anchor="{"start" if right else "end"}">outputs off after {row["ext_time_to_safe_ms"]:.3f} ms</text>')
+        sub = f"outputs cut {row['ext_time_to_safe_ms']:.3f} ms after the fault"
+        if "D3" in ev:
+            sub += f", {row.get('pwm_pulses_while_off', 0)} servo pulses while off"
     else:
         sub = (f"outputs stayed on, longest servo-pulse gap {row['pwm_longest_gap_ms']:.2f} ms (20 ms period), "
                f"longest loop-cycle gap {row['ext_longest_cycle_gap_ms']:.2f} ms (2 ms period)")
     svg.append(f'<text x="24" y="30" fill="{TEXT}" font-size="17" font-weight="600">{name}: seen by a logic analyzer outside the OS</text>')
     svg.append(f'<text x="24" y="50" fill="{TEXT2}" font-size="13">{sub}</text>')
-    svg.append(f'<text x="{W - 24}" y="{H - 14}" fill="{TEXT2}" font-size="11" text-anchor="end">'
+    svg.append(f'<text x="{W - 24}" y="{h - 14}" fill="{TEXT2}" font-size="11" text-anchor="end">'
                f'results/{vcd.split("/")[-1]}, 2 MHz</text>')
     svg.append("</svg>")
     open(out, "w").write("\n".join(svg) + "\n")

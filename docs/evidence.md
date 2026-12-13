@@ -9,6 +9,8 @@ python3 tools/claims.py --map    # the full list below
 
 ## The assessor's table, row by row
 
+<p align="center"><img src="media/trace-loop-kill.svg" alt=""><br><sub>What "seen from outside the OS" means: a loop kill on the real joint, drawn from the logic analyzer's capture (<code>results/e2-qnx-real-20261211-163713.vcd.gz</code>) by <a href="../tools/trace_svg.py"><code>tools/trace_svg.py</code></a>.</sub></p>
+
 Every row of the README's evidence table is filled from these files (QNX 8.0, fake servo); the last column says what the real joint adds:
 
 | README row | Measured so far (QNX 8.0, fake servo) | File | Rebuild with | Still to come |

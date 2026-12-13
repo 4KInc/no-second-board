@@ -4,6 +4,8 @@ The bench as wired on Dec 9 2026 (servo feedback rewired Dec 10; on Dec 11 the f
 on its own 5 V supply, and a logic analyzer on the Pi's pins. GPIO numbers are BCM numbers; pin numbers are
 the 40-pin header's.
 
+<p align="center"><img src="media/bench.gif" alt="" width="560"><br><sub>The bench, from the demo video: the Pi 5, the breadboard and the servo.</sub></p>
+
 ## Parts
 
 | Part | Role |

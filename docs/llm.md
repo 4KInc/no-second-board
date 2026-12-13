@@ -19,6 +19,8 @@ Time from first build attempt to the model generating on QNX: about 10 minutes, 
 
 QNX 8.0 accepts a runmask of one CPU or of all CPUs (other sets need a cluster defined in the boot image): `on -R 0x7` is refused with "Invalid cluster runmask". So the process starts on core 0 (every thread it creates inherits that), and ggml pins each of its 3 worker threads to one of cores 0, 1, 2 (`-C 7 --cpu-strict 1`). Checked with `pidin` during a run: the four threads' runmasks were 0x4, 0x1, 0x1, 0x2 (three workers and one idle helper). On Linux the process mask is simply cores 0-2.
 
+<p align="center"><img src="media/llm-beside-loop.gif" alt="" width="720"><br><sub>The model generating on cores 0-2 while the loop runs on core 3 (sped up, simulated joint, Dec 12, from the demo video). <a href="../results/qnx-tuned-llm-20261212-192049.json">run</a></sub></p>
+
 It runs at an ordinary priority (QNX: 10, round robin), below every real-time thread of the stack.
 
 ## Token rate on QNX
@@ -39,6 +41,8 @@ It runs at an ordinary priority (QNX: 10, round robin), below every real-time th
 ## Loop timing with the model running (QNX 8.0)
 
 300 s windows, stack at priority 80 (loop) / 81 / 70 / 65, fake servo, real RP1 GPIO, fixed 1500 MHz. `python3 tools/compare.py` prints these rows with the rest.
+
+<p align="center"><img src="media/llm-result.gif" alt="" width="720"><br><sub>The end of the Dec 12 window: the model finishes, and the loop's figures for the window (sped up). That run is in <code>results/</code>, the table below is from earlier windows. <a href="../results/qnx-tuned-llm-20261212-192049.json">run</a></sub></p>
 
 | Run | Cycles | Missed | Trips | p50 | p99 | p99.9 | Max | Max / 2 ms period | Temperature |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|

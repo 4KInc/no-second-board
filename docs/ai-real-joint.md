@@ -2,6 +2,8 @@
 
 The [README](../README.md#the-ai-on-the-real-joint-qnx-80) gives the result that counts: the second servo, held back by hand. This page keeps the rest of the real-joint history: the other runs with a hand, the ten-minute runs with no hand on both servos, the first servo before and after it started hunting, and the run that is kept but not used. Method: [`scripts/target/detect-trials.sh`](../scripts/target/detect-trials.sh), read by [`tools/detect_trials.py`](../tools/detect_trials.py); every number below is checked against its file by [`tools/claims.py`](../tools/claims.py).
 
+<p align="center"><img src="media/hand-pen.gif" alt="" width="720"><br><sub>A pen stops the arm. The AI raises the alarm and asks the loop to hold, and the loop takes it (second servo, from the demo video). <a href="../results/detect-qnx-real-20261212-171711.log">run</a></sub></p>
+
 The joint has had two servos: on Dec 11 the first started hunting around its holds (below) and was swapped for the second, recalibrated after it was fitted; the README's numbers are from the second.
 
 Two other runs with the second servo and a hand are kept: in [`detect-qnx-real-20261211-223104.log`](../results/detect-qnx-real-20261211-223104.log) the obstacle sat too far along the arm's path, so in 9 trials the arm reached 130 degrees or more and the recording shows no onset (the advisor caught the 1 trial it shows); [`detect-qnx-real-20261211-223850.log`](../results/detect-qnx-real-20261211-223850.log) is a single trial to check where the obstacle sat (caught, 1 of 1).

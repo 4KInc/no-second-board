@@ -28,6 +28,8 @@ The first fault campaign and logic-analyzer capture, before the real joint was w
 
 The same campaign (80 faults, `results/faults-qnx-fake-20261207-190015.json`) recorded by a logic analyzer at 2 MHz (`results/e2-qnx-fake-20261207-190015.vcd.gz`, 400 s): the loop's timing pin (high while a cycle works), the fault marker (toggled at the instant of each fault) and OE (high = outputs off). [`tools/e2.py`](../tools/e2.py) matches each marker edge to the Pi's own record of that fault and reads time to safe as marker edge to OE edge, on the analyzer's clock, not the Pi's.
 
+<p align="center"><img src="media/trace-fake-jointd-freeze.svg" alt=""><br><sub>One joint-driver freeze from this campaign, drawn from the capture: the loop keeps every cycle, then the outputs are cut. The fake servo has no servo line, so the capture has three channels.</sub></p>
+
 - The outputs were cut in exactly the 20 faults where the Pi logged a trip (all 10 joint-driver freezes, all 10 loop kills) and in none of the other 60.
 - Time to safe agrees with the Pi's own figure to within 2 us in every one of the 20 (joint-driver freeze 52.646 / 53.483 ms median / max on the analyzer; loop kill 6.733 / 6.938 ms).
 - In the 70 faults the loop survived, the analyzer saw at most 2.04 ms between the starts of two cycles (period 2 ms): no missed deadline, seen from outside.

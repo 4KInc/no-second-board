@@ -2,6 +2,8 @@
 
 The setup and the first QNX and Linux tables, each measured on one bootloader. The summary, the same-bootloader table and the 8-hour soaks are in the [README](../README.md#same-pi-two-kernels-qnx-vs-preempt_rt). Every row comes from a file in [`results/`](../results/); [`tools/claims.py`](../tools/claims.py) checks the numbers here as it does the README's.
 
+<p align="center"><img src="media/card-swap.gif" alt="" width="420"><br><sub>The QNX card out, the Linux card in: every row on this page ran on this one board.</sub></p>
+
 ## How the comparison is set up
 
 Same board, same source tree (a thin OS layer, `include/os.h`), same loop, same load generator, same harness (`scripts/target/compare-run.sh`). Each side uses its own natural real-time primitive: a timer pulse on a private channel on QNX, `clock_nanosleep(TIMER_ABSTIME)` on Linux.
@@ -45,6 +47,8 @@ Every row comes from a file in [`results/`](../results/); `python3 tools/compare
 ## Results so far: PREEMPT_RT Linux
 
 Same windows, same stack, same priorities, same fake servo and real RP1 GPIO, same harness; 1500 MHz in every window by the firmware's own clock reading at its start and end, no throttling in any run. `linux-rt` is the RT kernel as installed; `linux-rt-tuned` adds core-3 isolation ([rt-tune.sh](../scripts/linux/rt-tune.sh)).
+
+<p align="center"><img src="media/linux-run.gif" alt="" width="720"><br><sub>Tuned PREEMPT_RT Linux under full load, live on the same Pi (sped up, simulated joint). This is the Dec 12 run from the demo video, not one of the windows in the table below. <a href="../results/linux-rt-tuned-load-20261212-142210.json">run</a></sub></p>
 
 | Run | Background load | Missed | p50 | p99 | p99.9 | Max | Worst / period |
 |---|---|---:|---:|---:|---:|---:|---:|

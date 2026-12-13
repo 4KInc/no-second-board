@@ -44,7 +44,7 @@
 <polyline points="150.0,252.0 253.5,252.0 253.5,226.0 271.6,226.0 271.6,252.0 930.0,252.0" fill="none" stroke="#d28e05" stroke-width="2" stroke-linejoin="round"/>
 <line x1="280.0" y1="58" x2="280.0" y2="268" stroke="#efefef" stroke-width="1.5" stroke-dasharray="4 3"/>
 <line x1="280.0" y1="178" x2="360.7" y2="178" stroke="#efefef" stroke-width="1.5"/>
-<text x="368.7" y="194" fill="#efefef" font-size="13">outputs off after 6.209 ms</text>
+<text x="368.7" y="194" fill="#efefef" font-size="13" text-anchor="start">outputs off after 6.209 ms</text>
 <text x="24" y="30" fill="#efefef" font-size="17" font-weight="600">The loop killed: seen by a logic analyzer outside the OS</text>
 <text x="24" y="50" fill="#9c9c9c" font-size="13">outputs cut 6.209 ms after the fault, 0 servo pulses while off</text>
 <text x="936" y="316" fill="#9c9c9c" font-size="11" text-anchor="end">results/e2-qnx-real-20261211-163713.vcd.gz, 2 MHz</text>
