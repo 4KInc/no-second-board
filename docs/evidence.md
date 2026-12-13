@@ -1,6 +1,6 @@
 # Evidence map: every claim, the file behind it
 
-Each number in the README, [comparison.md](comparison.md), [faults-fake-servo.md](faults-fake-servo.md) and [llm.md](llm.md) comes from a file in [`results/`](../results/). [`tools/claims.py`](../tools/claims.py) rebuilds the text of each claim from its file and fails `make test-host` if the document says anything else:
+Each number in the README, [comparison.md](comparison.md), [faults-fake-servo.md](faults-fake-servo.md), [ai-real-joint.md](ai-real-joint.md) and [llm.md](llm.md) comes from a file in [`results/`](../results/). [`tools/claims.py`](../tools/claims.py) rebuilds the text of each claim from its file and fails `make test-host` if the document says anything else:
 
 ```
 python3 tools/claims.py          # check
@@ -23,19 +23,19 @@ Every row of the README's evidence table is filled from these files (QNX 8.0, fa
 | Information: loopd's priority while serving the AI | loopd ran at 20 for the advisor (its own priority), at 50 for a priority-50 client; a `HOLD` took 66 us send to reply | `pi-trace-qnx-20261206-142443.md` (+ `.kev.gz`, the raw trace) | `scripts/pi-trace.sh` | |
 | Comparison: same bootloader, same clock | `qnx-tuned` against tuned PREEMPT_RT, bootloader 2026/05/26, `arm_freq=1500` on both, 300 s: idle p99 4 / 10 us, worst 24 / 20 us; full load p50 66 / 33, p99 112 / 44, worst 183 / 87 us; stock `qnx` on the same bootloader 278 us worst under load. The kernel trace behind `qnx-tuned`: `drm-rpi5` (priority 140) on core 3 between ready and running in 450 of 2,842 wake-ups | `qnx-tuned-{load,idle}-20261209-*.json`, `qnx-{load,idle}-20261209-*.json`, `linux-rt-tuned-{load,idle}-20261209-*.json`, `wake-trace-qnx-20261208-233531.md` | `python3 tools/compare.py <files>`; `python3 tools/wake_trace.py` | |
 | The loop itself fails | the watchdog cut the outputs 10 of 10 times, within 7.1 ms (median 6.7) | `faults-qnx-fake-20261206-223156.json`, `control_loop kill` | `python3 tools/faults.py <file>` | checked from outside: see the row above (6.733 / 6.938 ms on the analyzer in the recorded campaign) |
+| Information from the sensor: a lost or implausible angle reading (real joint) | 10 injected faults (`jointd_test`'s hook: readings as if the wiper were shorted to ground): 10 of 10 outputs cut (`angle_implausible`), 6.393 / 7.213 ms median / max on the analyzer, within 3 us of the Pi's own, 0 missed; a feedback wire pulled by hand: one trip, no servo pulse after the cut | `faults-qnx-real-20261213-173037.json`, `e2-qnx-real-20261213-173037.vcd.gz`, `wirepull-qnx-real-20261213-173248.*` | `python3 tools/e2.py <capture> <file>`, `tools/wirepull.py` | |
 
 ## Stated without a results file
 
-Four statements rest on a measurement whose output was not kept. Each is true to its record, but nothing in `results/` lets you check it:
+Three statements rest on a measurement whose output was not kept. Each is true to its record, but nothing in `results/` lets you check it:
 
 | Statement | Recorded in | Fix |
 |---|---|---|
 | Reading `vcgencmd` during the window ([comparison.md](comparison.md)) raised QNX's idle worst wake-up from 24-29 us to 50-53 us | commit `1152a06` message | none planned: the harness no longer reads during the window, which is the point of the statement |
 | A non-root process can neither set nor widen its priority subrange (`EPERM`), which is why the sandbox sets it while still root | commit `a44d2a9` message (bench probe on QNX 8.0, Dec 9) | could be kept as a results file by re-running the probe |
-| The first servo held 90 degrees steadily again after resting for hours (README, the AI on the real joint) | bench check, Dec 11 evening: 3 s holds at 40, 75 and 90 degrees | could be recorded with `jointrec` during a hold |
-| With the feedback wire off, the angle reading jumped outside the joint's range and the loop drove the servo toward the end of its travel (README, not covered yet) | bench observation, Dec 11 evening | a range check in the joint driver, with a test that unplugs the wire |
+| The first servo held 90 degrees steadily again after resting for hours ([ai-real-joint.md](ai-real-joint.md)) | bench check, Dec 11 evening: 3 s holds at 40, 75 and 90 degrees | could be recorded with `jointrec` during a hold |
 
-The fault campaign's "sandboxed at every start" is now backed: since E3 the campaign saves the advisor's own sandbox reports in its results file (20 of 20 in `faults-qnx-fake-20261206-223156.json`).
+The feedback wire's lost contact (Dec 11, unrecorded) is now backed by a recorded wire pull and an injected-fault campaign under the analyzer (`wirepull-qnx-real-20261213-173248.*`, `faults-qnx-real-20261213-173037.json`). The fault campaign's "sandboxed at every start" is now backed: since E3 the campaign saves the advisor's own sandbox reports in its results file (20 of 20 in `faults-qnx-fake-20261206-223156.json`).
 
 ## Every checked claim
 
@@ -143,7 +143,6 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | README.md | sandbox: taken name | `containment-qnx-20261209-064314.json`, `containment-linux-20261207-220114.json` | `Register a service name the stack uses (the watchdog's) / refused (`EINVAL`) / refused, on` |
 | README.md | sandbox: new name | `containment-qnx-20261209-064314.json`, `containment-linux-20261207-220114.json` | `Register a new service name / refused (`EINVAL`) / **accepted**` |
 | README.md | glance: faults | `faults-qnx-fake-20261206-223156.json` | `**80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop i` |
-| README.md | glance: outside the OS | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json` | `**Outputs cut in exactly the 20 faults that called for it**, and a logic analyzer outside ` |
 | README.md | glance: language model | `qnx-llm-20261206-204522.json`, `qnx-llm-20261206-205050.json`, `qnx-llm-20261206-210046.json` | `**A real language model generating text beside the loop: 0 missed** in three 300 s windows` |
 | README.md | glance: sandbox | `containment-qnx-20261209-064314.json` | `**The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest` |
 | README.md | table: AI timing | `containment-qnx-20261209-064314.json` | `0 missed, 0 trips in 6 windows of 60 s; p99 wake-up 4 us in every window, with and without` |
@@ -168,8 +167,8 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | docs/faults-fake-servo.md | bounded read: degraded before and after | `qnx-tuned-load-20261209-054936.json`, `qnx-tuned-idle-20261209-055456.json`, `linux-rt-tuned-load-20261209-010700.json`, `linux-rt-tuned-idle-20261209-011212.json`, `qnx-tuned-load-20261209-153137.json`, `qnx-tuned-idle-20261209-153646.json`, `linux-rt-tuned-load-20261209-161130.json`, `linux-rt-tuned-idle-20261209-161638.json` | ``qnx-tuned` load 5,891 -> 0; `qnx-tuned` idle 2,854 -> 0; `linux-rt-tuned` load 100 -> 0; ` |
 | README.md | same firmware: display stack off core 3 | `qnx-load-20261209-061811.json`, `qnx-tuned-load-20261209-153137.json`, `qnx-idle-20261209-062325.json`, `qnx-tuned-idle-20261209-153646.json` | `cut QNX's worst wake-up under full load from 278 to 177 us, and its idle p99 from 12 to 4 ` |
 | README.md | same firmware: under load | `linux-rt-tuned-load-20261209-161130.json`, `qnx-tuned-load-20261209-153137.json` | `median 33 against 66 us, p99 43 against 112 us, worst 83 against 177 us` |
-| README.md | same firmware: firmware moved QNX under load | `qnx-load-20261209-061811.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json` | `stock QNX's worst wake-up under full load was 278 us on the 2026-05-26 bootloader, against` |
-| README.md | same firmware: Linux before and after | `linux-rt-tuned-load-20261209-161130.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-idle-20261209-161638.json`, `linux-rt-tuned-idle-20261207-183823.json` | `tuned Linux's worst under full load is 83 us (76 us on the older bootloader); its idle wor` |
+| docs/comparison.md | same firmware: firmware moved QNX under load | `qnx-load-20261209-061811.json`, `qnx-load-20261206-221553.json`, `qnx-load-20261206-222112.json` | `stock QNX's worst wake-up under full load was 278 us on the 2026-05-26 bootloader, against` |
+| docs/comparison.md | same firmware: Linux before and after | `linux-rt-tuned-load-20261209-161130.json`, `linux-rt-tuned-load-20261207-182143.json`, `linux-rt-tuned-idle-20261209-161638.json`, `linux-rt-tuned-idle-20261207-183823.json` | `tuned Linux's worst under full load is 83 us (76 us on the older bootloader); its idle wor` |
 | README.md | trace: drm-rpi5 on core 3 | `wake-trace-qnx-20261208-233531.md` | `ran on core 3 between the loop being ready and running in 450 of 2,842 wake-ups` |
 | README.md | trace: worst 1% | `wake-trace-qnx-20261208-233531.md` | `of the worst 28 wake-ups, 17 had `drm-rpi5`'s `card1-crtc0` thread (priority 140)` |
 | README.md | QNX tuned 8-hour soak | `qnx-tuned-soak-20261211-074305.json` | `0 missed in 14,400,127 cycles; p99 97 us, p99.99 140 us, worst 184 us (9.2% of the period)` |
@@ -191,25 +190,39 @@ The fault campaign's "sandboxed at every start" is now backed: since E3 the camp
 | README.md | real fault: ai_advisor freeze | `faults-qnx-real-20261211-163713.json` | `ai_advisor freeze / 10 / 0 / 0 of 10 / - / 5.1 / 5.2 / 0` |
 | README.md | real fault: before the bus fix | `faults-qnx-real-20261211-003217.json` | `the I2C faults cut the outputs in 20 of 20, with 0 missed` |
 | README.md | real fault: survived, sandbox | `faults-qnx-real-20261211-163713.json` | `0 missed deadlines in the 70 faults the loop survived; the advisor came back sandboxed at ` |
-| README.md | real joint: clean phase | `detect-qnx-real-20261211-003737.log` | `0 false alarms in 101 s` |
-| README.md | real joint: alarm and HOLD in every trial | `detect-qnx-real-20261211-003737.log` | `in all 10 of 10 trials the advisor raised `obstruction` and sent `HOLD`, and loopd took it` |
-| README.md | real joint: setpoint after HOLD | `detect-qnx-real-20261211-003737.log` | `the loop's target became where the arm was, 63.5 to 80.5 degrees, instead of 140` |
-| README.md | real joint: onset threshold | `detect-qnx-real-20261211-003737.log` | `With the onset threshold at the clean phase's worst lag (4.9 degrees) for 20 ms` |
-| README.md | real joint: detection | `detect-qnx-real-20261211-003737.log` | `in 9 trials; the advisor caught 9 of 9, 17 to 134 ms after that onset (median 94 ms)` |
-| README.md | real joint: not counted | `detect-qnx-real-20261211-003737.log` | `In trial 4 the recording shows no onset` |
-| README.md | real joint: no advice refused | `detect-qnx-real-20261211-003737.log` | `loopd refused none of the advisor's advice in this run` |
-| README.md | real joint: reading high under current | `detect-qnx-real-20261210-230409.log` | `still reads 4.9 degrees high at 400 mA and more (median, clean phase` |
+| docs/ai-real-joint.md | real joint: clean phase | `detect-qnx-real-20261211-003737.log` | `0 false alarms in 101 s` |
+| docs/ai-real-joint.md | real joint: alarm and HOLD in every trial | `detect-qnx-real-20261211-003737.log` | `in all 10 of 10 trials the advisor raised `obstruction` and sent `HOLD`, and loopd took it` |
+| docs/ai-real-joint.md | real joint: setpoint after HOLD | `detect-qnx-real-20261211-003737.log` | `the loop's target became where the arm was, 63.5 to 80.5 degrees, instead of 140` |
+| docs/ai-real-joint.md | real joint: onset threshold | `detect-qnx-real-20261211-003737.log` | `With the onset threshold at the clean phase's worst lag (4.9 degrees) for 20 ms` |
+| docs/ai-real-joint.md | real joint: detection | `detect-qnx-real-20261211-003737.log` | `in 9 trials; the advisor caught 9 of 9, 17 to 134 ms after that onset (median 94 ms)` |
+| docs/ai-real-joint.md | real joint: not counted | `detect-qnx-real-20261211-003737.log` | `In trial 4 the recording shows no onset` |
+| docs/ai-real-joint.md | real joint: no advice refused | `detect-qnx-real-20261211-003737.log` | `loopd refused none of the advisor's advice in this run` |
+| docs/ai-real-joint.md | real joint: reading high under current | `detect-qnx-real-20261210-230409.log` | `still reads 4.9 degrees high at 400 mA and more (median, clean phase` |
 | README.md | real joint 2: clean phase | `detect-qnx-real-20261211-224358.log` | `No hand: 0 false alarms in 50 s.` |
 | README.md | real joint 2: alarm and HOLD in every trial | `detect-qnx-real-20261211-224358.log` | `in all 10 of 10 trials the advisor raised an alarm (`obstruction` 8, `stall` 2) and sent `` |
 | README.md | real joint 2: detection | `detect-qnx-real-20261211-224358.log` | `The onset threshold was 8.5 degrees. The recording shows that onset in 5 trials; the advis` |
 | README.md | real joint 2: not counted | `detect-qnx-real-20261211-224358.log` | `In trials 1, 2, 3, 6, 10 the arm lagged by more than the threshold for at most 9 ms at a t` |
 | README.md | real joint 2: no advice refused | `detect-qnx-real-20261211-224358.log` | `- loopd refused none of the advisor's advice in this run.` |
-| README.md | real joint 2: obstacle too far | `detect-qnx-real-20261211-223104.log` | `so in 9 trials the arm reached 130 degrees or more and the recording shows no onset (the a` |
-| README.md | real joint 2: check trial | `detect-qnx-real-20261211-223850.log` | `a single trial to check where the obstacle sat (caught, 1 of 1)` |
-| README.md | no hand: detect-qnx-real-20261211-173507.log | `detect-qnx-real-20261211-173507.log` | `first, hunting / 600 s / 12 (11 `obstruction`, 1 `power_lost`)` |
-| README.md | no hand: detect-qnx-real-20261211-185047.log | `detect-qnx-real-20261211-185047.log` | `second, horn first fitted / 600 s / 2 (`power_lost`)` |
-| README.md | no hand: detect-qnx-real-20261211-205024.log | `detect-qnx-real-20261211-205024.log` | `second, horn re-seated and recalibrated (the trials above) / 599 s / 1 (`power_lost`)` |
-| README.md | no hand: second servo's power_lost | `detect-qnx-real-20261211-185047.log`, `detect-qnx-real-20261211-205024.log` | `The second servo's 3 came on slow moves between 41.5 and 57.9 degrees, at 9.8 to 14.3 mA` |
-| README.md | first servo hunting: holding current | `detect-qnx-real-20261211-173507.log`, `detect-qnx-real-20261210-230409.log` | `holding still at 90 degrees it drew 358 mA (90th percentile), where it drew 8 mA on Dec 10` |
-| README.md | second servo: holding current | `detect-qnx-real-20261211-205024.log` | `The second servo draws 8 mA there.` |
-| README.md | real joint: glance | `detect-qnx-real-20261211-224358.log`, `detect-qnx-real-20261211-003737.log`, `detect-qnx-real-20261211-205024.log` | `5 of 5 on the second servo (17-38 ms after onset) and 9 of 9 on the first; the loop took e` |
+| docs/ai-real-joint.md | real joint 2: obstacle too far | `detect-qnx-real-20261211-223104.log` | `so in 9 trials the arm reached 130 degrees or more and the recording shows no onset (the a` |
+| docs/ai-real-joint.md | real joint 2: check trial | `detect-qnx-real-20261211-223850.log` | `a single trial to check where the obstacle sat (caught, 1 of 1)` |
+| docs/ai-real-joint.md | no hand: detect-qnx-real-20261211-173507.log | `detect-qnx-real-20261211-173507.log` | `first, hunting / 600 s / 12 (11 `obstruction`, 1 `power_lost`)` |
+| docs/ai-real-joint.md | no hand: detect-qnx-real-20261211-185047.log | `detect-qnx-real-20261211-185047.log` | `second, horn first fitted / 600 s / 2 (`power_lost`)` |
+| docs/ai-real-joint.md | no hand: detect-qnx-real-20261211-205024.log | `detect-qnx-real-20261211-205024.log` | `second, horn re-seated and recalibrated (the README's trials) / 599 s / 1 (`power_lost`)` |
+| docs/ai-real-joint.md | no hand: second servo's power_lost | `detect-qnx-real-20261211-185047.log`, `detect-qnx-real-20261211-205024.log` | `The second servo's 3 came on slow moves between 41.5 and 57.9 degrees, at 9.8 to 14.3 mA` |
+| docs/ai-real-joint.md | first servo hunting: holding current | `detect-qnx-real-20261211-173507.log`, `detect-qnx-real-20261210-230409.log` | `holding still at 90 degrees it drew 358 mA (90th percentile), where it drew 8 mA on Dec 10` |
+| docs/ai-real-joint.md | second servo: holding current | `detect-qnx-real-20261211-205024.log` | `The second servo draws 8 mA there.` |
+| README.md | real joint: glance | `detect-qnx-real-20261211-224358.log`, `detect-qnx-real-20261211-003737.log`, `detect-qnx-real-20261211-205024.log` | `**On the real joint, held back by hand: 10 of 10 trials alarmed and held**, and 5 of 5 rec` |
+| README.md | real joint: history summary | `detect-qnx-real-20261211-205024.log`, `detect-qnx-real-20261211-003737.log` | `With no hand for ten minutes, the second servo raised 1 false alarm (`power_lost`, on a sl` |
+| README.md | real joint: history summary, first servo | `detect-qnx-real-20261211-003737.log` | `The first servo caught 9 of 9 recording-confirmed onsets` |
+| README.md | glance: outside the OS, per campaign | `e2-qnx-fake-20261207-190015.vcd.gz`, `faults-qnx-fake-20261207-190015.json`, `e2-qnx-real-20261211-163713.vcd.gz`, `faults-qnx-real-20261211-163713.json`, `e2-qnx-real-20261213-173037.vcd.gz`, `faults-qnx-real-20261213-173037.json` | `fake servo, 80 faults, 20 cuts, within 2 us; real joint, 80 faults, 20 cuts, within 3 us; ` |
+| README.md | glance: lost angle reading | `e2-qnx-real-20261213-173037.vcd.gz`, `faults-qnx-real-20261213-173037.json` | `10 of 10 injected on the real joint cut in 6.393 / 7.213 ms (median / max, analyzer)` |
+| README.md | table: lost angle reading | `e2-qnx-real-20261213-173037.vcd.gz`, `faults-qnx-real-20261213-173037.json` | `10 of 10 cut (`angle_implausible`), 6.393 / 7.213 ms on the analyzer, 0 missed;` |
+| README.md | real fault: jointd sensor_implausible | `faults-qnx-real-20261213-173037.json` | `10 / 0 / 10 of 10 (angle_implausible) / 6.4 / 7.2 / 2.0 / 4.0 / 0` |
+| README.md | lost angle: analyzer | `e2-qnx-real-20261213-173037.vcd.gz`, `faults-qnx-real-20261213-173037.json` | `10 faults: outputs cut in exactly the 10 the Pi logged (trip reason `angle_implausible`), ` |
+| README.md | lost angle: detection, loop, pulses | `e2-qnx-real-20261213-173037.vcd.gz`, `faults-qnx-real-20261213-173037.json` | `jointd raised the flag 4.8 to 6.2 ms after the fault; 0 missed deadlines; at most 2.02 ms ` |
+| README.md | lost angle: the check's limits | `include/angle_check.h`, `include/ul_shm.h` | `a reading more than 10 degrees outside the servo's 0-180 degree travel, or further from th` |
+| README.md | wire pull: stretches and trip | `wirepull-qnx-real-20261213-173248.vcd.gz`, `wirepull-qnx-real-20261213-173248.log` | `jointd rejected 18 stretches of readings (10 out of range, at about -71 degrees, and 8 imp` |
+| README.md | wire pull: readings that passed | `wirepull-qnx-real-20261213-173248.log` | `jointd logged them as plausible again, at 7.4 and -0.9 degrees among others` |
+| README.md | why QNX: bus driver | `faults-qnx-real-20261211-163713.json`, `e2-qnx-real-20261211-163713.vcd.gz`, `faults-qnx-real-20261211-163713.json` | `On the real joint we crashed and froze it 20 times while the arm held: it was restarted ea` |
+| README.md | why QNX: loopd at the client's priority | `pi-trace-qnx-20261206-142443.md` | `the kernel trace shows loopd's thread at 20 while serving the advisor (its own priority) a` |
+| README.md | why QNX: names | `containment-qnx-20261209-064314.json`, `containment-linux-20261207-220114.json` | `The sandboxed AI's attempt to register a new service name is refused on QNX (`EINVAL`); on` |

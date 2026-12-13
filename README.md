@@ -7,11 +7,22 @@ QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not ce
 > **Results at a glance** (QNX 8.0, Raspberry Pi 5, fake servo unless marked real joint; every figure from a file in [`results/`](results/))
 > - **8 hours under memory load: 0 missed deadlines in 14,400,127 cycles** of the 500 Hz loop.
 > - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**; the same on the [real joint](#fault-campaign-on-the-real-joint-qnx-80), where a crashed or frozen I2C bus driver is restarted without cutting the outputs.
-> - **Outputs cut in exactly the 20 faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's time to safe within 2 us.
+> - **Outputs cut in exactly the faults that called for it**, checked by a logic analyzer outside the OS against the Pi's own time to safe, per campaign: fake servo, 80 faults, 20 cuts, within 2 us; real joint, 80 faults, 20 cuts, within 3 us; real joint, a lost angle reading, 10 faults, 10 cuts, within 3 us.
 > - **A real language model generating text beside the loop: 0 missed** in three 300 s windows.
-> - **On the real joint, held back by hand: the AI caught every obstruction the recording confirms**, 5 of 5 on the second servo (17-38 ms after onset) and 9 of 9 on the first; the loop took every `HOLD` it sent. With no hand for ten minutes it raised 1 false alarm (`power_lost`, on a slow move) ([below](#the-ai-on-the-real-joint-qnx-80)).
+> - **On the real joint, held back by hand: 10 of 10 trials alarmed and held**, and 5 of 5 recording-confirmed onsets caught 17-38 ms after onset (second servo; 9 of 9 on the first); the loop took every `HOLD` it sent. With no hand for ten minutes it raised 1 false alarm (`power_lost`, on a slow move) ([below](#the-ai-on-the-real-joint-qnx-80)).
+> - **A lost angle reading cuts the outputs**: jointd rejects implausible readings and 5 in a row trip; 10 of 10 injected on the real joint cut in 6.393 / 7.213 ms (median / max, analyzer), and a feedback wire pulled by hand on the bench tripped the same way ([below](#a-lost-angle-reading)).
 > - **The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get, which QNX caps at the AI's own (FIFO 20); 15 of its 17 probe attempts refused, the other 2 (its own priority, and moving onto core 3) allowed by design.
 > - **Honest comparison**, same board, bootloader and clock: tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (83 us against QNX's 177 us) and at idle (worst 8 against 27 us); idle p99 is close (4 us on QNX, 5 us on Linux). What Linux cannot do is run the I2C bus driver as a process you can crash and restart.
+
+## Why this needs QNX
+
+Three things the design relies on that the kernel provides, each measured here:
+
+- **A crashed bus driver is a restart, not a kernel fault.** The I2C bus driver that carries the joint's angle and current (`i2c-dwc-rpi5`) is an ordinary process. On the real joint we crashed and froze it 20 times while the arm held: it was restarted each time and the outputs stayed on. In the 60 faults of that campaign that did not cut the outputs, the longest gap between two servo pulses on the logic analyzer was 19.09 ms (pulses are set to 50 Hz): the servo never lost its signal ([below](#fault-campaign-on-the-real-joint-qnx-80)). On Linux the same driver is a kernel module; there is no process to restart.
+- **The AI cannot borrow priority through a server.** loopd serves each request at the client's priority: the kernel trace shows loopd's thread at 20 while serving the advisor (its own priority) and at 50 for a priority-50 client ([`results/pi-trace-qnx-20261206-142443.md`](results/pi-trace-qnx-20261206-142443.md)).
+- **Registering a service name is an ability.** The sandboxed AI's attempt to register a new service name is refused on QNX (`EINVAL`); on Linux the same sandbox accepted it ([below](#the-ais-sandbox-on-both-kernels)).
+
+Tuned Linux has the better wake-up times on this board; see [below](#same-pi-two-kernels-qnx-vs-preempt_rt).
 
 ## The problem
 
@@ -20,6 +31,44 @@ A robot-arm maker wants to add an AI stall detector to its arm controller: a mod
 Today the safe answer is a second board. The AI runs on its own computer, the controller is left untouched, and the assessor only has to look at the link between them. That costs a board, the link, and a second software stack to build and maintain.
 
 This project is the evidence for leaving the second board out. The AI ([`ai_advisor`](src/ai_advisor.c)) and a 500 Hz joint control loop share one Pi 5 on QNX 8.0. We try every way we can find to make the AI, or the drivers around the loop, interfere with it, and we measure the loop: from inside, and from outside the OS with a logic analyzer on its output pins.
+
+## The stack
+
+One Pi 5, one SLM instance of ours supervising every component. Solid arrows are the only command paths; the AI's only way to the joint is a rate-limited `HOLD` or a `BACKOFF` of at most 5 degrees, through loopd.
+
+```mermaid
+flowchart LR
+  adv["ai_advisor<br/>uid 5210, FIFO 1-20 (capped), core 0<br/>sandboxed"]
+  exp["llm_explainer<br/>uid 5220, FIFO 1-10<br/>no command rights"]
+  ld["loopd<br/>root, FIFO 65, core 0<br/>/dev/loop/*"]
+  loop["control_loop<br/>root, FIFO 80, core 3<br/>500 Hz"]
+  wd["watchdog<br/>root, FIFO 81, core 2"]
+  jd["jointd<br/>root, FIFO 70, core 1<br/>angle check"]
+  i2c["i2c-dwc-rpi5 (bus 1)<br/>root, serves at its client's priority"]
+  gpio["rpi_gpio<br/>uid 522"]
+  chips["PCA9685 · ADS1115 · INA219"]
+  oe["PCA9685 OE pin<br/>RP1 registers"]
+  slm["our SLM instance<br/>restarts whatever dies"]
+  adv -- "HOLD / BACKOFF ≤ 5°, rate-limited" --> ld
+  exp -. "reads status (read-only shared memory)" .-> loop
+  ld -- "setpoint (/sp2k_setpoint)" --> loop
+  ld -- "arm request" --> wd
+  jd -- "angle, current, angle_implausible (/sp2k_samples)" --> loop
+  loop -- "servo target (/sp2k_commands)" --> jd
+  loop -- "heartbeat every cycle; safe request + reason" --> wd
+  jd -- "/dev/i2c1" --> i2c
+  i2c --> chips
+  wd -- "OE high = outputs off" --> oe
+  slm -.- i2c
+  slm -.- gpio
+  slm -.- wd
+  slm -.- ld
+  slm -.- jd
+  slm -.- adv
+  slm -.- loop
+```
+
+Each shared-memory object has one writer; every other process maps it read-only ([`include/ul_shm.h`](include/ul_shm.h)). The watchdog drives OE through RP1's registers, so the cut uses neither the I2C bus nor any driver process. `rpi_gpio` (the BSP's GPIO manager) is not on any of these paths; it is supervised and faulted because it shares the board. Priorities, cores and the sandbox in full: [docs/configuration.md](docs/configuration.md).
 
 ## The evidence, as an assessor would ask for it
 
@@ -31,20 +80,19 @@ The assessor is asking for non-interference in the IEC 61508 sense (part 3, Anne
 |---|---|---|---|
 | **Timing:** the AI crashes, hangs or spins at the highest priority it can get | the loop runs at priority 80; the AI is non-root, held to priorities 1-20 (its own) by a locked procmgr ability, with a CPU budget | [containment test](scripts/target/containment-test.sh): crash, freeze, runaway, probe | 0 missed, 0 trips in 6 windows of 60 s; p99 wake-up 4 us in every window, with and without a fault |
 | **Timing:** the drivers around the loop crash or hang (I2C bus, GPIO, joint driver) | each is an ordinary process, restarted by our own SLM instance | [fault campaign](scripts/target/fault-campaign.sh) | 50 driver faults, 0 missed deadlines |
-| **Timing, seen from outside the OS** | the same fault campaign, recorded by a logic analyzer on the loop's timing pin, the fault marker and OE | [capture](scripts/e2-capture.sh), [`tools/e2.py`](tools/e2.py) | 80 faults: outputs cut in exactly the 20 the Pi logged, time to safe within 2 us of the Pi's own figure; at most 2.04 ms between loop cycles in the 70 faults the loop survived. On the real joint: 20 of 20 cuts as logged; no servo pulse while the outputs were off (one 0.5 us blip) |
+| **Timing, seen from outside the OS** | the same fault campaign, recorded by a logic analyzer on the loop's timing pin, the fault marker and OE | [capture](scripts/e2-capture.sh), [`tools/e2.py`](tools/e2.py) | Fake servo, 80 faults: outputs cut in exactly the 20 the Pi logged, time to safe within 2 us of the Pi's own figure; at most 2.04 ms between loop cycles in the 70 faults the loop survived. On the real joint: 20 of 20 cuts as logged; no servo pulse while the outputs were off (one 0.5 us blip) |
 | **Memory:** the AI writes to the loop's shared memory or maps the hardware registers | read-only mappings, its own uid, abilities denied and locked | sandbox probe: each forbidden action and the exact error it got | 15 of 17 refused, each with its exact error; the other 2 (FIFO 20, its own priority, and moving onto core 3) are allowed by design and cost the loop nothing measurable |
 | **Information:** the AI sends bad or too many commands | its only output is `HOLD` or a `BACKOFF` of at most 5 degrees, through loopd, rate-limited | [access test](scripts/target/access-test.sh) | 28 of 28 access checks and 8 of 8 command-limit checks as specified; a burst of 30 requests: 3 accepted, 27 `EAGAIN` |
 | **Information:** a language model that explains the joint's state to the operator | no command rights at all: its group is accepted by no loopd node | containment test with the explainer: crash, freeze, runaway, probe | 0 missed, 0 trips in 6 windows; `HOLD` refused with `EACCES` |
 | **Information:** the AI's requests run loopd at high priority | QNX runs loopd's thread at the client's priority | [kernel trace](scripts/pi-trace.sh) | loopd ran at 20, the AI's own priority, while serving it (at 50 for a priority-50 client) |
 | **The loop itself fails** | a separate watchdog cuts the outputs when its heartbeat stops | fault campaign, `control_loop kill` | outputs cut within 7.1 ms, 10 of 10 |
+| **Information from the sensor:** the joint's angle reading is lost or implausible (real joint) | jointd rejects a reading outside the servo's travel or an impossible jump; 5 in a row and the loop requests safe ([`angle_check.h`](include/angle_check.h)) | fault campaign, `jointd sensor_implausible`, under the logic analyzer; a wire pulled by hand | 10 of 10 cut (`angle_implausible`), 6.393 / 7.213 ms on the analyzer, 0 missed; the pulled wire tripped too, no servo pulse after the cut |
 
 ## The AI on the real joint: QNX 8.0
 
 The joint is a feedback servo on the bench ([docs/wiring.md](docs/wiring.md)): the loop drives it through the PCA9685, reads its angle from the servo's own pot through the ADS1115 and its current through the INA219. The advisor learns how much current each angle normally draws, then watches for the arm pushing against something.
 
 [`scripts/target/detect-trials.sh`](scripts/target/detect-trials.sh) first runs the arm through holds and ramps with no hand near it, then 10 times moves it from 40 to 140 degrees while the operator holds something in its path by hand at about 100. [`tools/detect_trials.py`](tools/detect_trials.py) reads the advisor's log and the 1 kHz recording of the joint. Time to detect needs an onset that does not come from the advisor: the first moment the recording shows the arm held back, i.e. it lags its reference by more than the clean phase's worst lag for 20 ms. A trial with no such onset is not counted either way.
-
-The joint has had two servos: on Dec 11 the first started hunting around its holds (below) and was swapped for the second, recalibrated after it was fitted; the numbers here are from the second.
 
 **Held back by hand, second servo** (Dec 11, [`results/detect-qnx-real-20261211-224358.log`](results/detect-qnx-real-20261211-224358.log) and the `.csv` beside it):
 
@@ -54,28 +102,11 @@ The joint has had two servos: on Dec 11 the first started hunting around its hol
 - In trials 1, 2, 3, 6, 10 the arm lagged by more than the threshold for at most 9 ms at a time, so the recording shows no onset and they are not counted.
 - loopd refused none of the advisor's advice in this run.
 
-Two other runs with a hand are kept: in [`detect-qnx-real-20261211-223104.log`](results/detect-qnx-real-20261211-223104.log) the obstacle sat too far along the arm's path, so in 9 trials the arm reached 130 degrees or more and the recording shows no onset (the advisor caught the 1 trial it shows); [`detect-qnx-real-20261211-223850.log`](results/detect-qnx-real-20261211-223850.log) is a single trial to check where the obstacle sat (caught, 1 of 1).
+**The rest of the history**, in three lines:
 
-**Ten minutes with no hand.** The same holds and ramps, 12 rounds:
-
-| Run | Servo | Clean phase | False alarms |
-|---|---|---:|---|
-| [`detect-qnx-real-20261211-173507.log`](results/detect-qnx-real-20261211-173507.log) | first, hunting | 600 s | 12 (11 `obstruction`, 1 `power_lost`) |
-| [`detect-qnx-real-20261211-185047.log`](results/detect-qnx-real-20261211-185047.log) | second, horn first fitted | 600 s | 2 (`power_lost`) |
-| [`detect-qnx-real-20261211-205024.log`](results/detect-qnx-real-20261211-205024.log) | second, horn re-seated and recalibrated (the trials above) | 599 s | 1 (`power_lost`) |
-
-- The first servo was hunting: holding still at 90 degrees it drew 358 mA (90th percentile), where it drew 8 mA on Dec 10 ([`detect-qnx-real-20261210-230409.log`](results/detect-qnx-real-20261210-230409.log)), and the advisor flagged that current as an obstruction. The cause is not established: the second servo started hunting the same way after its hand trials, and the first held 90 degrees steadily again after resting for hours (checked on the bench, not recorded), which points to heat from long holds more than wear. The second servo draws 8 mA there.
-- `power_lost` is raised when the joint should be working (moving, or 3 degrees or more from its reference) but draws under 15 mA. The second servo's 3 came on slow moves between 41.5 and 57.9 degrees, at 9.8 to 14.3 mA. They are reported as they are; the threshold has not been changed to hide them.
-
-**Held back by hand, first servo** (Dec 11 00:37, before it started hunting, with its own calibration; [`results/detect-qnx-real-20261211-003737.log`](results/detect-qnx-real-20261211-003737.log)):
-
-- No hand: 0 false alarms in 101 s.
-- With a hand: in all 10 of 10 trials the advisor raised `obstruction` and sent `HOLD`, and loopd took it. Each time the loop's target became where the arm was, 63.5 to 80.5 degrees, instead of 140.
-- With the onset threshold at the clean phase's worst lag (4.9 degrees) for 20 ms, the recording shows that onset in 9 trials; the advisor caught 9 of 9, 17 to 134 ms after that onset (median 94 ms).
-- In trial 4 the recording shows no onset, so it is not counted. The angle reading runs high while the servo draws current, which can hide the lag: the motor and the pot share the servo's ground wire. Measuring the pot against the servo's own ground on the breadboard halved that, but the angle still reads 4.9 degrees high at 400 mA and more (median, clean phase, [`results/detect-qnx-real-20261210-230409.log`](results/detect-qnx-real-20261210-230409.log)); the rest is inside the servo's cable.
-- loopd refused none of the advisor's advice in this run.
-
-An earlier run, [`detect-qnx-real-20261211-002242.log`](results/detect-qnx-real-20261211-002242.log), is kept but not used: a second copy of the advisor, left running by its calibration script, was also sending advice to loopd (fixed in [`advisor-demo.sh`](scripts/target/advisor-demo.sh)).
+- With no hand for ten minutes, the second servo raised 1 false alarm (`power_lost`, on a slow move); the threshold was not changed to hide it.
+- The first servo caught 9 of 9 recording-confirmed onsets before it started hunting around its holds on Dec 11 and was replaced; the cause of the hunting is not established.
+- Every other run is kept, with why it is or is not used (the other hand runs, the horn re-seat, a run spoiled by a second copy of the advisor): [docs/ai-real-joint.md](docs/ai-real-joint.md).
 
 ## Fault campaign on the real joint: QNX 8.0
 
@@ -93,6 +124,7 @@ Dec 11, the arm holding at 90 degrees, recorded by the logic analyzer below ([`r
 | control_loop kill | 10 | n/a (the loop itself was killed) | 10 of 10 (heartbeat lost) | 6.5 / 7.1 | 2.5 / 3.4 | 0 |
 | ai_advisor crash | 10 | 0 | 0 of 10 | - | 4.8 / 5.1 | 0 |
 | ai_advisor freeze | 10 | 0 | 0 of 10 | - | 5.1 / 5.2 | 0 |
+| jointd sensor_implausible (Dec 13, [own run](#a-lost-angle-reading)) | 10 | 0 | 10 of 10 (angle_implausible) | 6.4 / 7.2 | 2.0 / 4.0 | 0 |
 
 - The I2C bus driver carries the joint's angle and current, and it is an ordinary process: crashed or frozen, it is restarted in a few milliseconds and the joint never stops. The joint driver retries on every sample while the bus driver is gone, and our SLM starts the bus driver through [`i2c_recover`](src/i2c_recover_main.c): a driver killed mid-transfer leaves the Pi 5's I2C controller enabled with the transfer still open, and the next driver cannot disable it and never comes up. `i2c_recover` aborts and disables the controller first, as Linux's DesignWare driver does, then starts the driver. Its log ([`results/i2c-recover-qnx-real-20261211-163553.log`](results/i2c-recover-qnx-real-20261211-163553.log)), over the 40 bus-driver starts after a fault in an I2C-only run and this campaign: the controller was still busy at 32 and was freed every time; the bus lines were never held low.
 - Before that fix (Dec 11, [`results/faults-qnx-real-20261211-003217.json`](results/faults-qnx-real-20261211-003217.json)), the I2C faults cut the outputs in 20 of 20, with 0 missed: the joint driver waited 100 ms before reconnecting, so its samples stopped long enough for the loop's 50 ms rule (25 missing samples in a row) to ask for safe outputs.
@@ -108,9 +140,22 @@ The campaign above, under the analyzer (`results/e2-qnx-real-20261211-163713.vcd
 - Time to safe on the analyzer, median / max: joint-driver freeze 52.942 / 53.741 ms; loop kill 6.544 / 7.061 ms.
 - In the 60 faults that did not cut the outputs (I2C driver crash and freeze, joint-driver crash, GPIO manager crash, AI crash and freeze), the longest gap between two servo pulses was 19.09 ms (pulses are set to 50 Hz): the servo never lost its signal, including while the I2C bus driver was dead.
 - In the 20 cuts the analyzer saw 1 rising edge on the servo line while the outputs were off: a single sample, high for 0.5 us, in the last loop kill (a servo pulse is about 1.4 ms). No servo pulse reached the servo while the outputs were off. We count it rather than filter it; the earlier capture of the same campaign (`results/e2-qnx-real-20261211-004905.vcd.gz`, before the bus fix) had none in its 40 cuts.
-- The analyzer's clock runs -6.1 ppm against the Pi's; after a straight-line fit every marker edge lies within 1 us of the time the Pi recorded for that fault.
+- The analyzer's clock runs -6.1 ppm against the Pi's; after a straight-line fit every marker edge lies within 1 us of the time the Pi recorded for that fault (where the fault instants fall, which is what lets the two clocks be compared; the time-to-safe agreement is the 3 us above).
 
-Not covered yet: a lost angle reading. The loop does not check the angle it reads for plausibility. When the servo's feedback wire lost contact on the bench, the reading jumped far outside the joint's range and the loop went on driving the servo from it, toward the end of its travel, until it was disarmed (checked on the bench, not recorded). A range check in the joint driver that requests safe would close this; it is not built.
+### A lost angle reading
+
+jointd checks every angle reading before it publishes it ([`include/angle_check.h`](include/angle_check.h), host-tested in [`tests/test_angle_check.c`](tests/test_angle_check.c)): a reading more than 10 degrees outside the servo's 0-180 degree travel, or further from the last plausible reading than 20 degrees plus 1000 degrees per second of elapsed time, is not published, and 5 in a row (5.8 ms of readings) raise `angle_implausible`. The loop then requests the safe state with that reason and the watchdog cuts the outputs. The jump limits are wide because the real reading jumps by several degrees from one sample to the next while the servo drives (the replay prints the largest step of each run); [`tools/angle_replay.py`](tools/angle_replay.py) replays the check over every recorded real-joint run and `make test-host` fails if it would trip on any of them.
+
+**Injected, under the logic analyzer** (Dec 13, the arm holding at 90 degrees; [`results/faults-qnx-real-20261213-173037.json`](results/faults-qnx-real-20261213-173037.json), capture `results/e2-qnx-real-20261213-173037.vcd.gz`, `tools/e2.py` output in [`results/e2-qnx-real-20261213-173037.txt`](results/e2-qnx-real-20261213-173037.txt)). The fault is a test hook that exists only in the test build `jointd_test` (the same source compiled with `-DUL_TEST_HOOKS`; production `jointd` has none of it): on a signal, every reading comes out as if the wiper were shorted to ground, for 500 ms.
+
+- 10 faults: outputs cut in exactly the 10 the Pi logged (trip reason `angle_implausible`), time to safe within 3 us of the Pi's own figure; 6.393 / 7.213 ms median / max on the analyzer.
+- jointd raised the flag 4.8 to 6.2 ms after the fault; 0 missed deadlines; at most 2.02 ms between loop cycles; no servo pulse started while the outputs were off.
+
+**A wire pulled by hand** (Dec 13, production `jointd`, the arm armed and holding at 90 degrees, the servo's feedback wire pulled out of the breadboard under the analyzer; [`results/wirepull-qnx-real-20261213-173248.log`](results/wirepull-qnx-real-20261213-173248.log), summary by [`tools/wirepull.py`](tools/wirepull.py) in [`results/wirepull-qnx-real-20261213-173248.txt`](results/wirepull-qnx-real-20261213-173248.txt)):
+
+- The contact flickered as the wire came out: jointd rejected 18 stretches of readings (10 out of range, at about -71 degrees, and 8 implausible jumps), 1234 readings in all. The outputs were cut once (`angle_implausible`, the only trip), no servo pulse started after the cut, and the loop missed 0 deadlines.
+- Between the rejected stretches some readings of the loose wire passed the check and were published (jointd logged them as plausible again, at 7.4 and -0.9 degrees among others); by then the outputs were already off and stay off until a re-arm. The check catches a lost reading; it cannot tell a floating wiper that happens to read inside the limits from a real angle.
+- The analyzer has no marker for a hand pull, so the time from the pull to the cut is measured on the injected fault above, not here.
 
 ## Same Pi, Two Kernels: QNX vs PREEMPT_RT
 
@@ -124,7 +169,7 @@ How the two are set up, side by side (kernels, clocks, priorities, load, what ea
 
 ### Same bootloader, same clock
 
-The earlier QNX and Linux tables ([docs/comparison.md](docs/comparison.md)) were measured over three days, and the board's bootloader (in its own EEPROM, not on the card) changed in between ([configuration](docs/configuration.md)). It matters: stock QNX's worst wake-up under full load was 278 us on the 2026-05-26 bootloader, against 196-205 us on the one the board came with. So on Dec 9 we measured both kernels again, on bootloader 2026/05/26, both held at 1500 MHz by the same `arm_freq=1500`, back to back.
+Both kernels were measured again on Dec 9, back to back, on the same bootloader (2026/05/26) and both held at 1500 MHz by the same `arm_freq=1500`: the board's bootloader, in its own EEPROM, had changed between the earlier runs, and it moved QNX's numbers ([bootloader history](docs/comparison.md#bootloader-history)).
 
 A kernel trace of QNX under full load first showed what was delaying its loop ([`results/wake-trace-qnx-20261208-233531.md`](results/wake-trace-qnx-20261208-233531.md), [`scripts/target/wake-trace.sh`](scripts/target/wake-trace.sh), [`tools/wake_trace.py`](tools/wake_trace.py)): the quick-start image's display driver `drm-rpi5`, whose threads run at priority 140, above the loop's 80, ran on core 3 between the loop being ready and running in 450 of 2,842 wake-ups; of the worst 28 wake-ups, 17 had `drm-rpi5`'s `card1-crtc0` thread (priority 140) on core 3 just before. `qnx-tuned` starts the driver on core 0 only and stops the rest of the display stack (checked before each `qnx-tuned` window by [preflight](scripts/target/preflight.sh)). It is not core isolation: QNX's own clock and interrupt threads still run on core 3.
 
@@ -141,8 +186,6 @@ A kernel trace of QNX under full load first showed what was delaying its loop ([
 - Keeping the display stack off the loop's core cut QNX's worst wake-up under full load from 278 to 177 us, and its idle p99 from 12 to 4 us.
 - At idle QNX has the lower p99 (4 against 5 us), Linux the lower worst case (8 against 27 us).
 - Under full load tuned Linux is clearly ahead: median 33 against 66 us, p99 43 against 112 us, worst 83 against 177 us. That survives a fair setup.
-- The bootloader barely moved Linux under load: tuned Linux's worst under full load is 83 us (76 us on the older bootloader); its idle worst rose from 6 to 8 us.
-- The earlier QNX and Linux tables, in [docs/comparison.md](docs/comparison.md), keep the earlier runs, each on one bootloader; the Linux 8-hour soak, the first QNX soak and the fake-servo fault campaign are from those.
 
 ### 8-hour soaks
 
@@ -174,5 +217,37 @@ The same containment test (crash, freeze, a runaway at the highest priority it c
 - QNX's is stricter on names. On QNX the right to register a name in the path space is an ability the AI does not have. Our Linux services are named abstract Unix sockets, which have no permission check, so the sandboxed AI could register any free name, including a stack service's name while that service is down. A network namespace or filesystem sockets would close that on Linux; our sandbox does not use them.
 
 Files: [`containment-qnx-20261209-064314.json`](results/containment-qnx-20261209-064314.json), [`containment-qnx-explainer-20261209-065336.json`](results/containment-qnx-explainer-20261209-065336.json) (Dec 9, `qnx-tuned`, priority cap; the Dec 6 runs before the cap are kept in `results/`), [`containment-linux-20261207-220114.json`](results/containment-linux-20261207-220114.json), [`containment-linux-explainer-20261207-220723.json`](results/containment-linux-explainer-20261207-220723.json); `python3 tools/containment.py <file>` prints each one's table, sandbox and every probe result.
+
+## Reproduce it
+
+On a Mac or Linux host with Docker and the QNX SDP 8.0 (the `qnx800` image), and a Pi 5 running the QNX 8.0 quick-start image, wired as in [docs/wiring.md](docs/wiring.md):
+
+```sh
+make test-host                        # host unit tests, the loop-rules check, the angle replay, every README figure against its file
+scripts/build.sh                      # QNX binaries -> build/aarch64le (scripts/build-linux.sh for the Linux card)
+scripts/deploy.sh qnxuser@<pi>        # copies them and the target scripts to ~/ul on the Pi
+```
+
+On the Pi, as root, from `~/ul`:
+
+```sh
+sh slm-start.sh --reload --real       # our SLM instance takes bus 1's driver, rpi_gpio and the stack (needs joint.cal from jointcal)
+sh containment-test.sh 60 advisor     # the AI containment test: six 60 s windows (baselines, crash, freeze, runaway, probe)
+sh fault-campaign.sh 1 real           # one round of the fault campaign on the real joint
+sh compare-run.sh load 300            # one timing window under the memory + SD-card load
+```
+
+Each writes a file to `~/ul/results/` (`scripts/fetch-results.sh` copies them back). The tables in this README come from:
+
+| Table | Command |
+|---|---|
+| Fault campaign | `python3 tools/faults.py results/faults-<...>.json` |
+| Seen from outside the OS (with the analyzer: `scripts/e2-capture.sh`) | `python3 tools/e2.py results/e2-<...>.vcd.gz results/faults-<...>.json` |
+| The AI's sandbox | `python3 tools/containment.py results/containment-<...>.json` |
+| The AI on the real joint | `python3 tools/detect_trials.py results/detect-qnx-real-<...>.log` |
+| Timing, QNX against Linux | `python3 tools/compare.py results/<...>.json` |
+| Angle check against the recorded runs | `python3 tools/angle_replay.py` |
+| The wire pull | `cd tools && python3 wirepull.py ../results/wirepull-<...>.vcd.gz ../results/wirepull-<...>.log` |
+| Every figure, with its file | `python3 tools/claims.py --map` ([docs/evidence.md](docs/evidence.md)) |
 
 The exact configuration behind every result (kernels, clocks, priorities, the advisor's sandbox, which run used which settings) is in [`docs/configuration.md`](docs/configuration.md). The bench wiring, pin by pin with diagrams (header, breadboard, servo power, analyzer channels, I2C addresses), is in [`docs/wiring.md`](docs/wiring.md).

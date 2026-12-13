@@ -65,3 +65,10 @@ Same windows, same stack, same priorities, same fake servo and real RP1 GPIO, sa
 - The modes are not symmetric, and that favours Linux: `linux-rt-tuned` gives core 3 to the loop at boot, so nothing else is scheduled there and interrupts are moved off it (in a tuned window core 3 takes about one interrupt per cycle: 150,003 in the 150,001-cycle idle window). QNX 8 offers no boot-time isolation without a custom boot image, so on QNX the system's own services still share core 3 with the loop.
 - The memory threads still cost the loop the most, as on QNX, even though on tuned Linux they never run on core 3.
 - 8-hour soak under the memory load, tuned (`results/linux-rt-tuned-soak-20261207-233148.json`), the same test as the QNX soak: 0 missed in 14,400,004 cycles; p99 44 us, p99.99 64 us, worst 109 us (5.5% of the period), 1500 MHz at the start and end, 41.7-49.4 °C, no throttling. As on QNX, the worst case is higher than in any 300 s window (QNX's soak: worst 248 us).
+
+## Bootloader history
+
+The earlier QNX and Linux tables (on this page) were measured over three days, and the board's bootloader (in its own EEPROM, not on the card) changed in between ([configuration](configuration.md)). It matters: stock QNX's worst wake-up under full load was 278 us on the 2026-05-26 bootloader, against 196-205 us on the one the board came with. So on Dec 9 we measured both kernels again, on bootloader 2026/05/26, both held at 1500 MHz by the same `arm_freq=1500`, back to back.
+
+- The bootloader barely moved Linux under load: tuned Linux's worst under full load is 83 us (76 us on the older bootloader); its idle worst rose from 6 to 8 us.
+- The earlier QNX and Linux tables on this page keep the earlier runs, each on one bootloader; the Linux 8-hour soak, the first QNX soak and the fake-servo fault campaign are from those.

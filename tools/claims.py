@@ -362,9 +362,6 @@ claim("README.md", "sandbox: new name", [CQ_A, CL_A],
 claim("README.md", "glance: faults", FAULTS,
       f"**{len(load(FAULTS)['faults'])} injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): "
       f"**0 missed deadlines in the {len(survived)} the loop survived**" if sum(x["missed"] for x in survived) == 0 else "(missed)")
-claim("README.md", "glance: outside the OS", [E2_CAP, E2_RUN],
-      f"**Outputs cut in exactly the {e2s['trips']} faults that called for it**, and a logic analyzer outside the OS agrees with the Pi's "
-      f"time to safe within {math.ceil(e2s['max_diff_us'] - 1e-6)} us" if e2s["trips_agree"] else "(trips disagree)")
 claim("README.md", "glance: language model", LLM,
       "**A real language model generating text beside the loop: 0 missed** in three 300 s windows"
       if all(load(f)["window"]["missed"] == 0 for f in LLM) else "(missed)")
@@ -447,10 +444,10 @@ claim("README.md", "same firmware: display stack off core 3", [SF["qnx load"], S
 claim("README.md", "same firmware: under load", [SF["linux-rt-tuned load"], SF["qnx-tuned load"]],
       f"median {W('linux-rt-tuned load', 'p50')} against {W('qnx-tuned load', 'p50')} us, p99 {W('linux-rt-tuned load', 'p99')} "
       f"against {W('qnx-tuned load', 'p99')} us, worst {W('linux-rt-tuned load', 'max_bucket')} against {W('qnx-tuned load', 'max_bucket')} us")
-claim("README.md", "same firmware: firmware moved QNX under load", [SF["qnx load"]] + LOAD,
+claim("docs/comparison.md", "same firmware: firmware moved QNX under load", [SF["qnx load"]] + LOAD,
       f"stock QNX's worst wake-up under full load was {W('qnx load', 'max_bucket')} us on the 2026-05-26 bootloader, "
       f"against {ql[0]}-{ql[-1]} us on the one the board came with")
-claim("README.md", "same firmware: Linux before and after", [SF["linux-rt-tuned load"], LX_TU["load"], SF["linux-rt-tuned idle"], LX_TU["idle"]],
+claim("docs/comparison.md", "same firmware: Linux before and after", [SF["linux-rt-tuned load"], LX_TU["load"], SF["linux-rt-tuned idle"], LX_TU["idle"]],
       f"tuned Linux's worst under full load is {W('linux-rt-tuned load', 'max_bucket')} us ({tl[0]} us on the older bootloader); "
       f"its idle worst rose from {worst([LX_TU['idle']])[0]} to {W('linux-rt-tuned idle', 'max_bucket')} us")
 TRACE = "wake-trace-qnx-20261208-233531.md"   # tools/wake_trace.py's summary of the .kev.gz beside it
@@ -541,25 +538,25 @@ held = [t for t in tr_ if t["alarm"] == "obstruction" and t["advice"] == "HOLD" 
 seen = [t for t in tr_ if t["onset_ms"] is not None]
 ttd = [t["t_det_ms"] for t in seen if t["t_det_ms"] is not None]
 sps = [t["sp_after_mdeg"] / 1000 for t in held]
-claim("README.md", "real joint: clean phase", DT,
+claim("docs/ai-real-joint.md", "real joint: clean phase", DT,
       f"0 false alarms in {dt['clean_s']:.0f} s" if not dt["false_alarms"] else "(false alarms)")
-claim("README.md", "real joint: alarm and HOLD in every trial", DT,
+claim("docs/ai-real-joint.md", "real joint: alarm and HOLD in every trial", DT,
       f"in all {len(held)} of {len(tr_)} trials the advisor raised `obstruction` and sent `HOLD`, and loopd took it")
-claim("README.md", "real joint: setpoint after HOLD", DT,
+claim("docs/ai-real-joint.md", "real joint: setpoint after HOLD", DT,
       f"the loop's target became where the arm was, {min(sps):.1f} to {max(sps):.1f} degrees, instead of 140")
-claim("README.md", "real joint: onset threshold", DT,
+claim("docs/ai-real-joint.md", "real joint: onset threshold", DT,
       f"With the onset threshold at the clean phase's worst lag ({dt['thr_mdeg'] / 1000:.1f} degrees) for 20 ms")
-claim("README.md", "real joint: detection", DT,
+claim("docs/ai-real-joint.md", "real joint: detection", DT,
       f"in {len(seen)} trials; the advisor caught {len(ttd)} of {len(seen)}, {min(ttd):.0f} to {max(ttd):.0f} ms after that "
       f"onset (median {statistics.median(ttd):.0f} ms)" if all(x >= 0 for x in ttd) else "(early)")
-claim("README.md", "real joint: not counted", DT,
+claim("docs/ai-real-joint.md", "real joint: not counted", DT,
       f"In trial {', '.join(str(t['n']) for t in tr_ if t['onset_ms'] is None)} the recording shows no onset")
-claim("README.md", "real joint: no advice refused", DT,
+claim("docs/ai-real-joint.md", "real joint: no advice refused", DT,
       "loopd refused none of the advisor's advice in this run" if not dt["refused"] else "(refused)")
 _m, _mk, _a, _ad, _rows = detect_trials.load(R + DT_CLEAN)
 _hi = [r["pos"] - r["ref"] for r in detect_trials.between(_rows, _mk["clean_start"], _mk["clean_end"])
        if r["oe"] == 0 and r["cur"] is not None and r["cur"] >= 400]
-claim("README.md", "real joint: reading high under current", DT_CLEAN,
+claim("docs/ai-real-joint.md", "real joint: reading high under current", DT_CLEAN,
       f"still reads {statistics.median(_hi) / 1000:.1f} degrees high at 400 mA and more (median, clean phase")
 
 # Second servo (Dec 11): hand trials, the other hand runs, and the ten-minute runs with no hand.
@@ -608,18 +605,18 @@ _m, _mka, _a, _ad, _ra = detect_trials.load(R + DT2A)
 _none_a = [t["n"] for t in d2a["trials"] if t["onset_ms"] is None]
 _far = [n for n in _none_a if max(r["pos"] for r in detect_trials.between(_ra, _mka[f"move_{n}"], _mka[f"release_{n}"])) >= 130000]
 _seen_a = [t for t in d2a["trials"] if t["onset_ms"] is not None and t["t_det_ms"] is not None]
-claim("README.md", "real joint 2: obstacle too far", DT2A,
+claim("docs/ai-real-joint.md", "real joint 2: obstacle too far", DT2A,
       f"so in {len(_far)} trials the arm reached 130 degrees or more and the recording shows no onset (the advisor caught the "
       f"{len(_seen_a)} trial it shows)" if len(_far) == len(_none_a) else "(mixed)")
 DT2B = "detect-qnx-real-20261211-223850.log"
 d2b = detect_trials.analyse(R + DT2B)
 _sb = [t for t in d2b["trials"] if t["onset_ms"] is not None]
-claim("README.md", "real joint 2: check trial", DT2B,
+claim("docs/ai-real-joint.md", "real joint 2: check trial", DT2B,
       f"a single trial to check where the obstacle sat (caught, {sum(t['t_det_ms'] is not None for t in _sb)} of {len(_sb)})")
 
 NOHAND = [("detect-qnx-real-20261211-173507.log", "first, hunting"),
           ("detect-qnx-real-20261211-185047.log", "second, horn first fitted"),
-          ("detect-qnx-real-20261211-205024.log", "second, horn re-seated and recalibrated (the trials above)")]
+          ("detect-qnx-real-20261211-205024.log", "second, horn re-seated and recalibrated (the README's trials)")]
 _pl = []
 for f, servo in NOHAND:
     dn = detect_trials.analyse(R + f)
@@ -631,10 +628,10 @@ for f, servo in NOHAND:
         kt = f"(`{next(iter(kinds))}`)"
     else:
         kt = "(" + ", ".join(f"{v} `{k}`" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])) + ")"
-    claim("README.md", f"no hand: {f}", f, f"| {servo} | {dn['clean_s']:.0f} s | {len(fa)} {kt} |")
+    claim("docs/ai-real-joint.md", f"no hand: {f}", f, f"| {servo} | {dn['clean_s']:.0f} s | {len(fa)} {kt} |")
     if servo.startswith("second"):
         _pl += fa
-claim("README.md", "no hand: second servo's power_lost", [f for f, _ in NOHAND[1:]],
+claim("docs/ai-real-joint.md", "no hand: second servo's power_lost", [f for f, _ in NOHAND[1:]],
       f"The second servo's {len(_pl)} came on slow moves between {min(e['pos_deg'] for e in _pl):.1f} and "
       f"{max(e['pos_deg'] for e in _pl):.1f} degrees, at {min(e['current_ma'] for e in _pl):.1f} to "
       f"{max(e['current_ma'] for e in _pl):.1f} mA" if all(e["alarm"] == "power_lost" for e in _pl) else "(other)")
@@ -647,23 +644,95 @@ def _hold_p90(f, ref_mdeg):
     return v[int(0.9 * len(v))]
 
 
-claim("README.md", "first servo hunting: holding current", [NOHAND[0][0], DT_CLEAN],
+claim("docs/ai-real-joint.md", "first servo hunting: holding current", [NOHAND[0][0], DT_CLEAN],
       f"holding still at 90 degrees it drew {_hold_p90(NOHAND[0][0], 90000)} mA (90th percentile), where it drew "
       f"{_hold_p90(DT_CLEAN, 90000)} mA on Dec 10")
-claim("README.md", "second servo: holding current", NOHAND[2][0],
+claim("docs/ai-real-joint.md", "second servo: holding current", NOHAND[2][0],
       f"The second servo draws {_hold_p90(NOHAND[2][0], 90000)} mA there.")
 claim("README.md", "real joint: glance", [DT2, DT, NOHAND[2][0]],
-      f"5 of 5 on the second servo ({min(ttd2):.0f}-{max(ttd2):.0f} ms after onset) and {len(ttd)} of {len(seen)} on the first; "
+      f"**On the real joint, held back by hand: {len(held2)} of {len(t2)} trials alarmed and held**, and {len(ttd2)} of {len(seen2)} "
+      f"recording-confirmed onsets caught {min(ttd2):.0f}-{max(ttd2):.0f} ms after onset (second servo; {len(ttd)} of {len(seen)} on the first); "
       f"the loop took every `HOLD` it sent. With no hand for ten minutes it raised "
       f"{len(detect_trials.analyse(R + NOHAND[2][0])['false_alarms'])} false alarm (`power_lost`, on a slow move)"
-      if len(ttd2) == len(seen2) == 5 and len(ttd) == len(seen) and not d2["refused"] and not dt["refused"] else "(glance)")
+      if len(ttd2) == len(seen2) and len(ttd) == len(seen) and not d2["refused"] and not dt["refused"] else "(glance)")
+_fa2 = detect_trials.analyse(R + NOHAND[2][0])["false_alarms"]
+claim("README.md", "real joint: history summary", [NOHAND[2][0], DT],
+      f"With no hand for ten minutes, the second servo raised {len(_fa2)} false alarm (`power_lost`, on a slow move)"
+      if [e["alarm"] for e in _fa2] == ["power_lost"] else "(changed)")
+claim("README.md", "real joint: history summary, first servo", DT,
+      f"The first servo caught {len(ttd)} of {len(seen)} recording-confirmed onsets")
+
+# --- README: analyzer agreement per campaign, the lost angle reading, why QNX
+E2S_CAP, E2S_RUN = "e2-qnx-real-20261213-173037.vcd.gz", "faults-qnx-real-20261213-173037.json"
+e2srows, e2ss = e2.analyze(R + E2S_CAP, R + E2S_RUN)
+
+
+def _agree(sm):
+    return math.ceil(sm["max_diff_us"] - 1e-6)
+
+
+claim("README.md", "glance: outside the OS, per campaign", [E2_CAP, E2_RUN, E2R_CAP, E2R_RUN, E2S_CAP, E2S_RUN],
+      f"fake servo, {e2s['faults']} faults, {e2s['trips']} cuts, within {_agree(e2s)} us; real joint, {e2rs['faults']} faults, "
+      f"{e2rs['trips']} cuts, within {_agree(e2rs)} us; real joint, a lost angle reading, {e2ss['faults']} faults, {e2ss['trips']} cuts, "
+      f"within {_agree(e2ss)} us" if e2s["trips_agree"] and e2rs["trips_agree"] and e2ss["trips_agree"] else "(trips disagree)")
+_se = [r["ext_time_to_safe_ms"] for r in e2srows]
+_sens = f"{statistics.median(_se):.3f} / {max(_se):.3f} ms"
+fs_ = load(E2S_RUN)["faults"]
+claim("README.md", "glance: lost angle reading", [E2S_CAP, E2S_RUN],
+      f"{sum(x['tripped'] for x in fs_)} of {len(fs_)} injected on the real joint cut in {_sens} (median / max, analyzer)"
+      if all(x["trip_reason"] == "angle_implausible" for x in fs_) else "(changed)")
+claim("README.md", "table: lost angle reading", [E2S_CAP, E2S_RUN],
+      f"| {sum(x['tripped'] for x in fs_)} of {len(fs_)} cut (`angle_implausible`), {_sens} on the analyzer, "
+      f"{sum(x['missed'] for x in fs_)} missed;" if all(x["trip_reason"] == "angle_implausible" for x in fs_) else "(changed)")
+claim("README.md", "real fault: jointd sensor_implausible", E2S_RUN,
+      f"| {len(fs_)} | {sum(x['missed'] for x in fs_)} | {sum(x['tripped'] for x in fs_)} of {len(fs_)} (angle_implausible) "
+      f"| {med_max([x['time_to_safe_ms'] for x in fs_])} | {med_max([x['recovery_ms'] for x in fs_])} | 0 |")
+claim("README.md", "lost angle: analyzer", [E2S_CAP, E2S_RUN],
+      f"{e2ss['faults']} faults: outputs cut in exactly the {e2ss['trips']} the Pi logged (trip reason `angle_implausible`), time to safe "
+      f"within {_agree(e2ss)} us of the Pi's own figure; {_sens.replace(' ms', '')} ms median / max on the analyzer")
+_det = [x["detected_after_ms"] for x in fs_]
+claim("README.md", "lost angle: detection, loop, pulses", [E2S_CAP, E2S_RUN],
+      f"jointd raised the flag {min(_det):.1f} to {max(_det):.1f} ms after the fault; {sum(x['missed'] for x in fs_)} missed deadlines; "
+      f"at most {e2ss['survived_max_gap_ms']:.2f} ms between loop cycles; no servo pulse started while the outputs were off"
+      if e2ss["pwm_pulses_while_off"] == 0 and e2ss["pwm_cuts"] == e2ss["trips"] else "(pulses)")
+import re as _re
+_h = open("include/angle_check.h").read()
+_d = {n: int(_re.search(rf"#define\s+{n}\s+(\d+)", _h).group(1)) for n in
+      ("ANGLE_RANGE_MARGIN_MDEG", "ANGLE_JUMP_FLOOR_MDEG", "ANGLE_MAX_RATE_MDEG_S", "ANGLE_TRIP_AFTER")}
+_per = int(_re.search(r"#define UL_SAMPLE_PERIOD_NS (\d+)", open("include/ul_shm.h").read()).group(1))
+claim("README.md", "lost angle: the check's limits", ["include/angle_check.h", "include/ul_shm.h"],
+      f"a reading more than {_d['ANGLE_RANGE_MARGIN_MDEG'] // 1000} degrees outside the servo's 0-180 degree travel, or further from the "
+      f"last plausible reading than {_d['ANGLE_JUMP_FLOOR_MDEG'] // 1000} degrees plus {_d['ANGLE_MAX_RATE_MDEG_S'] // 1000} degrees per "
+      f"second of elapsed time, is not published, and {_d['ANGLE_TRIP_AFTER']} in a row ({_d['ANGLE_TRIP_AFTER'] * _per / 1e6:.1f} ms of readings)")
+sys.path.insert(0, "tools")
+import wirepull  # noqa: E402
+WP = ("wirepull-qnx-real-20261213-173248.vcd.gz", "wirepull-qnx-real-20261213-173248.log")
+wp = wirepull.analyze(R + WP[0], R + WP[1])
+claim("README.md", "wire pull: stretches and trip", list(WP),
+      f"jointd rejected {wp['episodes']} stretches of readings ({wp['out_of_range']} out of range, at about {wp['oor_lo']:.0f} degrees, "
+      f"and {wp['jumps']} implausible jumps), {wp['rejected']} readings in all. The outputs were cut once (`{wp['last_trip']}`, the only trip), "
+      f"no servo pulse started after the cut, and the loop missed {wp['missed']} deadlines"
+      if wp["trips"] == 1 and wp["pulses_after_cut"] == 0 else "(changed)")
+claim("README.md", "wire pull: readings that passed", WP[1],
+      "jointd logged them as plausible again, at 7.4 and -0.9 degrees among others"
+      if "angle plausible again (7.4 deg)" in open(R + WP[1]).read() and "angle plausible again (-0.9 deg)" in open(R + WP[1]).read() else "(changed)")
+_i2c_r = [x for x in fr if x.get("target") == "i2c-dwc-rpi5"]
+claim("README.md", "why QNX: bus driver", [FAULTS_REAL, E2R_CAP, E2R_RUN],
+      f"On the real joint we crashed and froze it {len(_i2c_r)} times while the arm held: it was restarted each time and the outputs stayed on. "
+      f"In the {e2rs['pwm_kept']} faults of that campaign that did not cut the outputs, the longest gap between two servo pulses on the "
+      f"logic analyzer was {e2rs['pwm_kept_max_gap_ms']:.2f} ms" if not any(x["tripped"] for x in _i2c_r) and all(x["back_after_ms"] for x in _i2c_r) else "(changed)")
+_pt = open(R + "pi-trace-qnx-20261206-142443.md").read()
+claim("README.md", "why QNX: loopd at the client's priority", "pi-trace-qnx-20261206-142443.md",
+      "the kernel trace shows loopd's thread at 20 while serving the advisor (its own priority) and at 50 for a priority-50 client"
+      if "| ai_advisor (pid 153030709) | 20 sporadic | 20 fifo |" in _pt and "| 50 rr | 50 fifo |" in _pt else "(changed)")
+claim("README.md", "why QNX: names", [CQ_A, CL_A],
+      f"The sandboxed AI's attempt to register a new service name is refused on QNX (`{pq['claim a new service name']}`); on Linux the same "
+      f"sandbox accepted it" if pl["claim a new service name"] == "ok" else "(changed)")
 
 # Stated, with no results file behind them (where each was recorded):
 UNBACKED = [
-    ("README.md", "the first servo held 90 degrees steadily again after resting for hours",
+    ("docs/ai-real-joint.md", "the first servo held 90 degrees steadily again after resting for hours",
      "bench check on Dec 11 evening (3 s holds at 40, 75, 90 degrees), output not kept"),
-    ("README.md", "with the feedback wire off, the reading jumped outside the joint's range and the loop drove the servo toward the end of its travel",
-     "bench observation on Dec 11 evening, output not kept"),
     ("docs/comparison.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
      "commit 1152a06 message only; the runs were not kept"),
     ("README.md", "a non-root process can neither set nor widen the priority subrange (EPERM)",
