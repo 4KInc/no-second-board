@@ -110,6 +110,7 @@ int main(int argc, char **argv)
     memset(&cmd->stats, 0, sizeof(cmd->stats));
     atomic_store(&cmd->stats.started_ns, start);
     atomic_store(&cmd->safe_request, 0u);
+    atomic_store(&cmd->safe_reason, (uint32_t)UL_SAFE_NONE);
 
     printf("control_loop: %s, core %u, SCHED_FIFO %d, period %llu ns, gpio %s, heartbeat %s\n",
            OS_NAME, core, prio, (unsigned long long)UL_PERIOD_NS, gpio.simulated ? "simulated" : "RP1",
@@ -153,12 +154,15 @@ int main(int argc, char **argv)
         in.now_ns = ul_now_ns();
         in.setpoint_mdeg = atomic_load_explicit(&spt->setpoint_mdeg, memory_order_relaxed);
         in.outputs_on = atomic_load_explicit(&sup->oe_safe, memory_order_acquire) == 0;
+        in.angle_implausible = atomic_load_explicit(&smp->angle_implausible, memory_order_acquire) != 0;
 
         struct ul_step_out out;
         ul_ctl_step(&ctl, &in, &out);
 
         if (out.stale)
             atomic_fetch_add_explicit(&cmd->stats.degraded, 1u, memory_order_relaxed);
+        /* the reason first: the watchdog reads it after seeing the request */
+        atomic_store_explicit(&cmd->safe_reason, ctl.safe_reason, memory_order_release);
         if (out.enter_safe) {
             atomic_store_explicit(&cmd->safe_request, 1u, memory_order_release);
             atomic_fetch_add_explicit(&cmd->stats.safe_requests, 1u, memory_order_relaxed);

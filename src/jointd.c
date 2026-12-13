@@ -19,10 +19,19 @@
  *             sees stale input and the watchdog makes the joint safe.
  *   -f  fake: a simulated servo (fake_servo.h), for running the stack without
  *       the boards; SIGUSR1 applies the fault in FAKE_FAULT_PATH, SIGUSR2 clears it
+ * Every reading is checked before it is published (angle_check.h): an
+ * implausible one is not published, and ANGLE_TRIP_AFTER in a row raise
+ * angle_implausible in /sp2k_samples, so the loop asks for the safe state.
+ *
  * Test option:
  *   -t N  torn-write test: after N samples, begin a write and SIGKILL itself
  *         half way, leaving the sample's sequence number odd.
+ * Test build only (jointd_test, built with -DUL_TEST_HOOKS; jointd has none of it):
+ *   real backend: SIGUSR1 makes every reading come out as if the wiper were
+ *   shorted to ground (ADS1115 count 0), SIGUSR2 ends it. Used by the fault
+ *   campaign's "jointd sensor_implausible" fault.
  */
+#include "angle_check.h"
 #include "fake_servo.h"
 #include "joint_hw.h"
 #include "os.h"
@@ -38,7 +47,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define SAMPLE_PERIOD_NS 1162791ull /* ADS1115 continuous mode at 860 SPS */
+#define SAMPLE_PERIOD_NS UL_SAMPLE_PERIOD_NS /* ADS1115 continuous mode at 860 SPS */
 
 static volatile sig_atomic_t g_stop;
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
@@ -48,6 +57,12 @@ static void on_signal(int sig) { (void)sig; g_stop = 1; }
 static volatile sig_atomic_t g_fault_set, g_fault_clear;
 static void on_usr1(int sig) { (void)sig; g_fault_set = 1; }
 static void on_usr2(int sig) { (void)sig; g_fault_clear = 1; }
+
+#ifdef UL_TEST_HOOKS
+static volatile sig_atomic_t g_hook_bad_angle;
+static void on_hook_on(int sig) { (void)sig; g_hook_bad_angle = 1; }
+static void on_hook_off(int sig) { (void)sig; g_hook_bad_angle = 0; }
+#endif
 
 static void fake_poll_fault(struct fake_servo *f)
 {
@@ -129,15 +144,23 @@ int main(int argc, char **argv)
         sa.sa_handler = on_usr2;
         sigaction(SIGUSR2, &sa, NULL);
     } else {
+#ifdef UL_TEST_HOOKS
+        sa.sa_handler = on_hook_on;
+        sigaction(SIGUSR1, &sa, NULL);
+        sa.sa_handler = on_hook_off;
+        sigaction(SIGUSR2, &sa, NULL);
+#else
         /* Real joint: a fake-servo fault (fault_injector fake) means nothing here.
          * Ignored, so a stray one cannot kill jointd (SIGUSR1/2 terminate by default). */
         sa.sa_handler = SIG_IGN;
         sigaction(SIGUSR1, &sa, NULL);
         sigaction(SIGUSR2, &sa, NULL);
+#endif
     }
 
     struct ul_samples_shm *smp = ul_shm_create(UL_SHM_SAMPLES, sizeof(*smp), NULL);
     if (!smp) { perror("jointd: " UL_SHM_SAMPLES); return 1; }
+    atomic_store(&smp->angle_implausible, 0u); /* a restarted jointd judges afresh */
     /* The loop's commands and the watchdog's state are mapped when they appear
      * (the loop starts after jointd). Until then the servo is treated as off. */
     const struct ul_commands_shm *cmd = NULL;
@@ -169,8 +192,21 @@ int main(int argc, char **argv)
                "hang guard %llu ms\n",
                hwcfg.bus, hwcfg.pca_addr, hwcfg.servo_ch, hwcfg.ads_addr, ads1115_input_name(hwcfg.ads_ch), hwcfg.ina_addr,
                (unsigned long long)SAMPLE_PERIOD_NS, prio, (unsigned long long)(hwcfg.hang_ns / 1000000ull));
+#ifdef UL_TEST_HOOKS
+    if (!fake)
+        printf("jointd: TEST BUILD: SIGUSR1 makes the angle read as if the wiper were shorted to ground, SIGUSR2 ends it\n");
+#endif
+    printf("jointd: angle check: travel %d..%d deg +-%d, jumps over %d deg + %d deg/s, %u in a row trip (%.1f ms)\n",
+           UL_SERVO_MIN_MDEG / 1000, UL_SERVO_MAX_MDEG / 1000, ANGLE_RANGE_MARGIN_MDEG / 1000,
+           ANGLE_JUMP_FLOOR_MDEG / 1000, ANGLE_MAX_RATE_MDEG_S / 1000, ANGLE_TRIP_AFTER,
+           ANGLE_TRIP_AFTER * SAMPLE_PERIOD_NS / 1e6);
     fflush(stdout);
 
+    struct angle_check ac;
+    angle_check_init(&ac);
+    bool angle_flag = false;
+    enum angle_verdict last_bad = ANGLE_OK;
+    int32_t last_bad_mdeg = 0;
     int32_t target = (int32_t)f.pos_mdeg;
     bool have_target = fake;
     bool was_ready = false;
@@ -233,6 +269,12 @@ int main(int argc, char **argv)
             int32_t raw, mdeg;
             if (!joint_hw_read_pos(&hw, &raw, &mdeg))
                 continue; /* no fresh sample: the loop will see it as stale */
+#ifdef UL_TEST_HOOKS
+            if (g_hook_bad_angle) {
+                raw = 0; /* as if the wiper were shorted to ground */
+                mdeg = joint_raw_to_mdeg(&hw.cfg.cal, raw);
+            }
+#endif
             s.pos_mdeg = mdeg;
             s.current_ma = joint_hw_read_current(&hw);
             /* Hold the servo where it is until the loop has said something. */
@@ -240,6 +282,31 @@ int main(int argc, char **argv)
                 joint_hw_set_target(&hw, target);
         }
         s.t_ns = ul_now_ns();
+
+        enum angle_verdict av = angle_check_step(&ac, s.pos_mdeg, s.t_ns);
+        if (av != ANGLE_OK) {
+            atomic_fetch_add_explicit(&smp->implausible_samples, 1u, memory_order_relaxed);
+            last_bad = av;
+            last_bad_mdeg = s.pos_mdeg;
+        }
+        if (ac.tripped && !angle_flag) {
+            atomic_store(&smp->implausible_trip_ns, s.t_ns);
+            atomic_fetch_add(&smp->implausible_trips, 1u);
+            atomic_store_explicit(&smp->angle_implausible, 1u, memory_order_release);
+            angle_flag = true;
+            printf("jointd: angle_implausible: %u readings in a row rejected (last %.1f deg, %s); loop asked for safe\n",
+                   ac.bad_run, last_bad_mdeg / 1000.0, angle_verdict_name(last_bad));
+            fflush(stdout);
+        } else if (!ac.tripped && angle_flag) {
+            atomic_store_explicit(&smp->angle_implausible, 0u, memory_order_release);
+            angle_flag = false;
+            printf("jointd: angle plausible again (%.1f deg); %llu readings rejected so far\n", s.pos_mdeg / 1000.0,
+                   (unsigned long long)ac.implausible);
+            fflush(stdout);
+        }
+        if (av != ANGLE_OK)
+            continue; /* not published: the loop holds, as for a missing sample */
+
         s.n = ++n;
         if (torn_after && n > torn_after) {
             printf("jointd: torn-write test: dying half way through sample %u\n", n);
@@ -251,11 +318,12 @@ int main(int argc, char **argv)
     }
     if (!fake)
         printf("jointd: configs %llu (failed %llu), ADS fails %llu, INA fails %llu, PCA writes %llu (failed %llu), "
-               "overruns %llu, bus reconnects %llu, hang kills %llu\n",
+               "overruns %llu, bus reconnects %llu, hang kills %llu, implausible angles %llu (trips %llu)\n",
                (unsigned long long)hw.configs, (unsigned long long)hw.config_fails, (unsigned long long)hw.ads_fails,
                (unsigned long long)hw.ina_fails, (unsigned long long)hw.pca_writes, (unsigned long long)hw.pca_fails,
                (unsigned long long)overruns, (unsigned long long)hw.bus.reconnects,
-               (unsigned long long)atomic_load(&hw.bus.hang_kills));
+               (unsigned long long)atomic_load(&hw.bus.hang_kills), (unsigned long long)ac.implausible,
+               (unsigned long long)ac.trips);
 
     atomic_store(&smp->hdr.pid, 0);
     printf("jointd: stopped after %u samples\n", n);

@@ -4,7 +4,7 @@
  * Four objects, each with exactly one writer. Every other process maps it
  * read-only (PROT_READ), so the OS, not the code, enforces who may write:
  *
- *   /sp2k_samples     jointd        joint angle + servo current, seqlocked
+ *   /sp2k_samples     jointd        joint angle + servo current (seqlocked), angle_implausible
  *   /sp2k_commands    control_loop  servo target (seqlocked), safe request, stats
  *   /sp2k_supervisor  watchdog      OE state, trips, arms
  *   /sp2k_setpoint    loopd         operator setpoint (already clamped by loopd)
@@ -24,9 +24,10 @@
 #define UL_SHM_SUPERVISOR  "/sp2k_supervisor"
 #define UL_SHM_SETPOINT    "/sp2k_setpoint"
 #define UL_SHM_MAGIC       0x53503254u /* "SP2T" */
-#define UL_SHM_VERSION     2u
+#define UL_SHM_VERSION     3u
 
 #define UL_PERIOD_NS       2000000ull            /* 500 Hz */
+#define UL_SAMPLE_PERIOD_NS 1162791ull           /* jointd: ADS1115 continuous mode at 860 SPS */
 #define UL_STALE_NS        (2ull * UL_PERIOD_NS) /* newest sample older than 2 cycles */
 #define UL_SAFE_AFTER      25u                   /* consecutive stale cycles -> safe request (50 ms) */
 #define UL_RECOVER_AFTER   10u                   /* consecutive fresh cycles -> request released */
@@ -83,6 +84,13 @@ struct ul_hdr {
 struct ul_samples_shm {
     struct ul_hdr hdr;
     struct ul_seq_sample sample;
+    /* 1 while the angle readings are implausible (angle_check.h): set after
+     * ANGLE_TRIP_AFTER in a row, cleared by a plausible one. The loop then
+     * requests the safe state with reason UL_SAFE_ANGLE. */
+    _Atomic uint32_t angle_implausible;
+    _Atomic uint64_t implausible_samples; /* readings rejected (not published) */
+    _Atomic uint64_t implausible_trips;   /* times angle_implausible was raised */
+    _Atomic uint64_t implausible_trip_ns; /* when it was last raised */
 };
 
 struct ul_stats {
@@ -102,11 +110,15 @@ struct ul_commands_shm {
     struct ul_hdr hdr;
     struct ul_seq_command command;
     _Atomic uint32_t safe_request; /* 1 = loop asks the watchdog for the safe state */
+    _Atomic uint32_t safe_reason;  /* enum ul_safe, written before safe_request */
     _Atomic int32_t  ref_mdeg;     /* rate-limited reference the loop is tracking */
     struct ul_stats stats;
 };
 
-enum ul_trip { UL_TRIP_NONE = 0, UL_TRIP_BOOT, UL_TRIP_HEARTBEAT, UL_TRIP_LOOP_REQUEST };
+/* Why the loop requests the safe state. */
+enum ul_safe { UL_SAFE_NONE = 0, UL_SAFE_STALE, UL_SAFE_ANGLE };
+
+enum ul_trip { UL_TRIP_NONE = 0, UL_TRIP_BOOT, UL_TRIP_HEARTBEAT, UL_TRIP_LOOP_REQUEST, UL_TRIP_ANGLE_IMPLAUSIBLE };
 
 /* /sp2k_supervisor, written by watchdog */
 struct ul_supervisor_shm {

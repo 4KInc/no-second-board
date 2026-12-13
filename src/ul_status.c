@@ -41,6 +41,7 @@ const char *ul_trip_name(unsigned trip)
     case UL_TRIP_BOOT: return "start-up";
     case UL_TRIP_HEARTBEAT: return "heartbeat lost";
     case UL_TRIP_LOOP_REQUEST: return "loop requested safe";
+    case UL_TRIP_ANGLE_IMPLAUSIBLE: return "angle_implausible";
     default: return "?";
     }
 }

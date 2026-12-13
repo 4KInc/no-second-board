@@ -7,7 +7,8 @@
  *   - heartbeat events from control_loop are arriving, and
  *   - control_loop is not requesting the safe state.
  * While armed, a missing heartbeat (3 periods, 6 ms) or a safe request cuts the
- * outputs and latches again. Nothing turns them back on by itself.
+ * outputs and latches again (trip reason: heartbeat lost, loop requested safe, or
+ * angle_implausible when the loop's reason is jointd's implausible-angle flag). Nothing turns them back on by itself.
  *
  * The pin is written through RP1 registers directly, so the safety path uses
  * neither the I2C bus nor any driver process.
@@ -48,6 +49,7 @@ static const char *trip_name(unsigned t)
     case UL_TRIP_BOOT: return "start-up";
     case UL_TRIP_HEARTBEAT: return "heartbeat lost";
     case UL_TRIP_LOOP_REQUEST: return "loop requested safe";
+    case UL_TRIP_ANGLE_IMPLAUSIBLE: return "angle_implausible (loop requested safe)";
     default: return "none";
     }
 }
@@ -138,7 +140,9 @@ int main(int argc, char **argv)
         if (armed && (!hb_ok || loop_wants_safe)) {
             rp1_gpio_set(&gpio, UL_GPIO_OE); /* cut first, book-keep after */
             armed = false;
-            unsigned why = !hb_ok ? UL_TRIP_HEARTBEAT : UL_TRIP_LOOP_REQUEST;
+            unsigned why = !hb_ok ? UL_TRIP_HEARTBEAT
+                         : cmd && atomic_load_explicit(&cmd->safe_reason, memory_order_acquire) == UL_SAFE_ANGLE
+                             ? UL_TRIP_ANGLE_IMPLAUSIBLE : UL_TRIP_LOOP_REQUEST;
             atomic_store_explicit(&sup->oe_safe, 1u, memory_order_release);
             atomic_store(&sup->last_trip, why);
             atomic_store(&sup->trip_ns, ul_now_ns());

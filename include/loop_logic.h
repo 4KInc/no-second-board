@@ -17,6 +17,7 @@ struct ul_ctl {
     uint32_t stale_run;     /* consecutive stale cycles */
     uint32_t fresh_run;     /* consecutive fresh cycles */
     bool safe;              /* loop is requesting the safe state */
+    uint32_t safe_reason;   /* enum ul_safe (ul_shm.h) while safe */
     int32_t ref;            /* rate-limited reference, moves toward the setpoint */
     int32_t last_target;    /* held while input is stale */
 };
@@ -28,6 +29,7 @@ struct ul_step_in {
     uint64_t now_ns;
     int32_t setpoint_mdeg;  /* from loopd, already range-checked there */
     bool outputs_on;        /* watchdog has the servo powered (armed) */
+    bool angle_implausible; /* jointd: the angle readings are implausible (angle_check.h) */
 };
 
 struct ul_step_out {

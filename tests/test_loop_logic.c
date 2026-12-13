@@ -16,7 +16,7 @@ static int failures;
 
 static struct ul_step_in fresh_in(uint64_t now, int32_t pos, int32_t sp)
 {
-    struct ul_step_in in = { true, pos, now - 500000, now, sp, true };
+    struct ul_step_in in = { true, pos, now - 500000, now, sp, true, false };
     return in;
 }
 
@@ -128,6 +128,42 @@ int main(void)
     in = fresh_in(now, 180000, 0);
     ul_ctl_step(&c, &in, &out);
     CHECK(out.target_mdeg == UL_SERVO_MIN_MDEG);
+
+    /* jointd reports an implausible angle: safe requested at once, reason "angle". */
+    ul_ctl_init(&c, 90000);
+    in = fresh_in(now, 90000, 90000);
+    ul_ctl_step(&c, &in, &out);
+    CHECK(!c.safe && c.safe_reason == UL_SAFE_NONE);
+    in.have_sample = false; /* jointd publishes no implausible reading */
+    in.angle_implausible = true;
+    ul_ctl_step(&c, &in, &out);
+    CHECK(out.enter_safe && c.safe && c.safe_reason == UL_SAFE_ANGLE);
+    CHECK(!out.write_command); /* hold, as for any missing sample */
+    ul_ctl_step(&c, &in, &out);
+    CHECK(!out.enter_safe); /* one request per episode */
+    /* Fresh samples while the flag is still up do not release the request. */
+    in = fresh_in(now, 90000, 90000);
+    in.angle_implausible = true;
+    for (unsigned i = 0; i < 2 * UL_RECOVER_AFTER; i++) {
+        ul_ctl_step(&c, &in, &out);
+        CHECK(!out.leave_safe);
+    }
+    CHECK(c.safe && c.safe_reason == UL_SAFE_ANGLE);
+    /* Flag down: released after UL_RECOVER_AFTER fresh cycles, reason cleared. */
+    in.angle_implausible = false;
+    for (unsigned i = 1; i <= UL_RECOVER_AFTER; i++)
+        ul_ctl_step(&c, &in, &out);
+    CHECK(!c.safe && c.safe_reason == UL_SAFE_NONE);
+    /* A stale-input request keeps its own reason. */
+    ul_ctl_init(&c, 90000);
+    in.have_sample = false;
+    for (unsigned i = 0; i < UL_SAFE_AFTER; i++)
+        ul_ctl_step(&c, &in, &out);
+    CHECK(c.safe && c.safe_reason == UL_SAFE_STALE);
+    /* ...and an angle fault on top of it changes the reason (the watchdog reads it). */
+    in.angle_implausible = true;
+    ul_ctl_step(&c, &in, &out);
+    CHECK(c.safe && c.safe_reason == UL_SAFE_ANGLE);
 
     /* A sample time in the future (clock confusion) is stale, not fresh. */
     in = fresh_in(now, 90000, 90000);

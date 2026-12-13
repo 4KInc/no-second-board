@@ -25,7 +25,7 @@ endif
 CFLAGS  := $(TARGET) -std=gnu11 -O2 -g -Wall -Wextra -Werror -Iinclude $(OSFLAGS)
 LDFLAGS := $(TARGET) $(OSFLAGS)
 
-PROGS   := control_loop watchdog jointd jointcal loopd loopctl loopd_probe ai_advisor fault_injector ulstat ulreport i2c_traffic jointrec staleprobe i2c_recover
+PROGS   := control_loop watchdog jointd jointd_test jointcal loopd loopctl loopd_probe ai_advisor fault_injector ulstat ulreport i2c_traffic jointrec staleprobe i2c_recover
 OSSRC   := src/os_$(OS).c
 COMMON  := src/ul_shm.c src/ul_rt.c src/rp1_gpio.c $(OSSRC)
 I2C     := src/i2c_bus.c src/i2c_bus_$(OS).c
@@ -35,7 +35,10 @@ all: $(addprefix $(OUT)/,$(PROGS))
 
 $(OUT)/control_loop:   src/control_loop.c src/loop_logic.c $(COMMON) include/*.h
 $(OUT)/watchdog:       src/watchdog.c $(COMMON) include/*.h
-$(OUT)/jointd:         src/jointd.c src/fake_servo.c $(JOINT) $(COMMON) include/*.h
+$(OUT)/jointd:         src/jointd.c src/angle_check.c src/fake_servo.c $(JOINT) $(COMMON) include/*.h
+# The test build: the same source plus the fault campaign's hook (SIGUSR1: implausible angle).
+$(OUT)/jointd_test:    src/jointd.c src/angle_check.c src/fake_servo.c $(JOINT) $(COMMON) include/*.h
+$(OUT)/jointd_test:    CFLAGS += -DUL_TEST_HOOKS
 $(OUT)/jointcal:       src/jointcal.c $(JOINT) $(COMMON) include/*.h
 $(OUT)/loopd:          src/loopd_$(OS).c src/loopd_core.c src/loopd_advise.c src/ul_status.c $(COMMON) include/*.h
 $(OUT)/loopctl:        src/loopctl.c $(OSSRC) include/*.h
@@ -57,6 +60,8 @@ test-host:
 	@mkdir -p build/host
 	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_loop_logic tests/test_loop_logic.c src/loop_logic.c
 	./build/host/test_loop_logic
+	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_angle_check tests/test_angle_check.c src/angle_check.c
+	./build/host/test_angle_check
 	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_joint_conv tests/test_joint_conv.c src/joint_conv.c
 	./build/host/test_joint_conv
 	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_advisor_model tests/test_advisor_model.c src/advisor_model.c -lm
@@ -69,6 +74,7 @@ test-host:
 	./build/host/test_sample_read
 	cc -std=c11 -Wall -Wextra -Werror -Iinclude -o build/host/test_i2c_recover tests/test_i2c_recover.c src/i2c_recover.c
 	./build/host/test_i2c_recover
+	python3 tools/angle_replay.py > build/host/angle_replay.txt && tail -1 build/host/angle_replay.txt
 	sh tests/check_loop_rules.sh
 	python3 tools/claims.py
 

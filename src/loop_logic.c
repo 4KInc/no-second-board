@@ -19,6 +19,7 @@ void ul_ctl_init(struct ul_ctl *c, int32_t start_mdeg)
     c->stale_run = 0;
     c->fresh_run = 0;
     c->safe = false;
+    c->safe_reason = UL_SAFE_NONE;
     c->ref = start_mdeg;
     c->last_target = start_mdeg;
 }
@@ -32,12 +33,30 @@ void ul_ctl_step(struct ul_ctl *c, const struct ul_step_in *in, struct ul_step_o
                  (in->now_ns - in->sample_t_ns) <= UL_STALE_NS;
     out->stale = !fresh;
 
+    if (in->angle_implausible) {
+        /* jointd says the sensor is lying: safe now, not after UL_SAFE_AFTER
+         * cycles, and no release until it says otherwise. */
+        c->fresh_run = 0;
+        if (!c->safe) {
+            c->safe = true;
+            out->enter_safe = true;
+        }
+        c->safe_reason = UL_SAFE_ANGLE;
+        if (!fresh && c->stale_run < UINT32_MAX)
+            c->stale_run++;
+        out->write_command = false;
+        out->target_mdeg = c->last_target;
+        out->ref_mdeg = c->ref;
+        return;
+    }
+
     if (!fresh) {
         c->fresh_run = 0;
         if (c->stale_run < UINT32_MAX)
             c->stale_run++;
         if (!c->safe && c->stale_run >= UL_SAFE_AFTER) {
             c->safe = true;
+            c->safe_reason = UL_SAFE_STALE;
             out->enter_safe = true;
         }
         /* Hold: no correction from blind data. */
@@ -52,6 +71,7 @@ void ul_ctl_step(struct ul_ctl *c, const struct ul_step_in *in, struct ul_step_o
         c->fresh_run++;
     if (c->safe && c->fresh_run >= UL_RECOVER_AFTER) {
         c->safe = false;
+        c->safe_reason = UL_SAFE_NONE;
         out->leave_safe = true;
     }
 
