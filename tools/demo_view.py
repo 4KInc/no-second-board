@@ -4,6 +4,7 @@
     python3 tools/demo_view.py i2c1 2            # crash + freeze the I2C bus driver, 2 rounds
     python3 tools/demo_view.py control_loop 1    # kill the loop itself once
     python3 tools/demo_view.py sensor_implausible 1   # a lost angle reading (needs slm-start.sh --real --test-hooks)
+    python3 tools/demo_view.py clean 1           # no hand: the joint's normal moves, every alarm a false alarm
     python3 tools/demo_view.py detect 3          # hand trials: the AI advisor's alarms and HOLDs, live
     python3 tools/demo_view.py containment 20    # the AI crashed, frozen, run away, probing: 20 s windows
     python3 tools/demo_view.py llm 60            # a language model generating beside the loop: one 60 s window
@@ -321,6 +322,52 @@ def advisor_feed(host):
     p.terminate()
 
 
+def clean(host, rounds):
+    """No hand: detect-trials.sh 0 N runs N clean rounds; every alarm the advisor raises here is a false alarm."""
+    state["mode"] = "detect"
+    state["phase"] = "NO HAND"
+    type_line(f" ▸ AI advisor watching the joint's current  ·  nobody touching the arm: {rounds} round(s) of its normal moves", "cyan")
+    log(f"     {C['grey']}each round: holds at 30, 90 and 150°, ramps 30 ↔ 150° at 20 and 40 °/s, steps 30 ↔ 150°{C['rst']}")
+    log(f"     {C['grey']}any alarm here is a false alarm{C['rst']}")
+    log("")
+    threading.Thread(target=advisor_feed, args=(host,), daemon=True).start()
+    time.sleep(1.0)
+    p = subprocess.Popen(SSH + [host, f"cd ul && sudo -n sh detect-trials.sh 0 {rounds}"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    t0, last = None, None
+    def ticker():
+        nonlocal last
+        while p.poll() is None:
+            if t0 is not None:
+                k = int(time.time() - t0) // 10
+                if k and k != last:
+                    last = k
+                    ra = sum(e.get("event") == "raised" for e in events)
+                    log(f"     {C['green']}{C['b']}✔ {k * 10:3d} s{C['rst']}  no hand  ·  setpoint {tele.get('setpoint_mdeg', 0) / 1000:.0f}°  ·"
+                        f"  false alarms so far {C['b']}{ra}{C['rst']}  ·  loop missed {tele.get('missed', 0)}")
+            time.sleep(0.2)
+    threading.Thread(target=ticker, daemon=True).start()
+    for line in p.stdout:
+        line = line.rstrip("\n").strip()
+        if line.startswith("== clean"):
+            t0 = time.time()
+            log(f" {C['teal']}── NO HAND ON THE JOINT {'─' * 40}{C['rst']}")
+        elif line.startswith("detect-trials: wrote"):
+            log(f" {C['grey']}results file on the Pi: {line.split(' and ')[0].rsplit('/', 1)[-1]}{C['rst']}")
+        elif re.fullmatch(r"[0-9. ]+", line) or line.startswith("==") or line.startswith("summarise"):
+            continue
+        elif line:
+            log(f" {C['grey']}{line}{C['rst']}")
+    p.wait()
+    time.sleep(1.5)
+    state["phase"] = "COMPLETE"
+    ra = sum(e.get("event") == "raised" for e in events)
+    log("")
+    log(f" {C['teal']}{'═' * 72}{C['rst']}")
+    log(f" {C['b']}{C['green']} NO HAND  ·  {rounds} ROUND(S)  ·  FALSE ALARMS {ra}  ·  LOOP MISSED {tele.get('missed', 0)}{C['rst']}")
+    log(f" {C['teal']}{'═' * 72}{C['rst']}")
+
+
 def detect(host, trials):
     state["mode"] = "detect"
     state["phase"] = "TRIALS"
@@ -626,6 +673,7 @@ def main():
     only, rounds = args[0], int(args[1])
     state["title"] = {"i2c1": "FAULT INJECTION: I2C BUS DRIVER", "control_loop": "FAULT INJECTION: THE LOOP ITSELF",
                       "detect": "AI ADVISOR: OBSTRUCTION ON THE REAL JOINT",
+                      "clean": "AI ADVISOR: NO HAND ON THE JOINT",
                       "containment": "THE AI ATTACKS THE LOOP",
                       "llm": "A LANGUAGE MODEL BESIDE THE LOOP",
                       "load": "FULL LOAD BESIDE THE LOOP",
@@ -662,6 +710,11 @@ def main():
             time.sleep(2)
         if only == "containment":
             containment(host, rounds)
+            time.sleep(2)
+            hud()
+            return 0
+        if only == "clean":
+            clean(host, rounds)
             time.sleep(2)
             hud()
             return 0

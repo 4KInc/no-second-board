@@ -1,0 +1,16 @@
+os QNX 8.0.0
+servo real
+trials 0
+clean_rounds 1
+# == clean: no hand on the joint, please (1 round(s), about 70 s)
+mark clean_start 54325763656222
+mark clean_end 54375923700537
+# == trials: put a hand in the joint's path when asked, let go when asked
+mark end 54378961650704
+== jointrec
+jointrec: 43661 samples recorded, 3455 skipped between polls
+== advisor
+== advise
+{"holds":0,"backoffs":0,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":0},"episode":false,"anchor_mdeg":0,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== loop
+cycles 2023606  missed 0  degraded 143364  outputs ON (none, trips 0, arms 1)  wake max 58 us p99 13 us  work max 13 us  sample age 624 us  sp 90.000 ref 90.000 pos 90.039 deg  6 mA
