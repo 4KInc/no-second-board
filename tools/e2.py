@@ -156,7 +156,8 @@ def main():
     if sm["pwm"]:
         print(f"servo PWM (D3): {sm['pwm_pulses']:,} pulses; servo pulses started while the outputs were off, "
               f"in the {sm['pwm_cuts']} cuts: {sm['pwm_pulses_while_off']}; longest gap between servo pulses in the "
-              f"{sm['pwm_kept']} faults that did not cut the outputs: {sm['pwm_kept_max_gap_ms']:.2f} ms (period 20 ms)")
+              f"{sm['pwm_kept']} faults that did not cut the outputs: "
+              + (f"{sm['pwm_kept_max_gap_ms']:.2f} ms (period 20 ms)" if sm["pwm_kept"] else "none (every fault cut them)"))
     if "--json" in sys.argv:
         print(json.dumps(out))
     return 0 if sm["trips_agree"] else 1
