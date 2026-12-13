@@ -6,7 +6,7 @@ The synthetic memory load shows where the Pi 5's timing floor is; this is the re
 
 | Item | Value |
 |---|---|
-| llama.cpp | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) commit `e07f2c6cb5a89f7a6439f39656fc24d2ad80455e` (MIT licence), fetched by [`scripts/llm/fetch-llama.sh`](../scripts/llm/fetch-llama.sh) |
+| llama.cpp | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT licence), at the commit pinned in [`scripts/llm/fetch-llama.sh`](../scripts/llm/fetch-llama.sh) |
 | QNX build | [`scripts/llm/build-llama-qnx.sh`](../scripts/llm/build-llama-qnx.sh): the SDP's `ntoaarch64-gcc` 12.2 through CMake ([toolchain file](../scripts/llm/qnx-aarch64le.cmake)), static, `-march=armv8.2-a+dotprod+fp16` (Cortex-A76), no OpenMP, no curl/OpenSSL, no server |
 | Linux build | [`scripts/llm/build-llama-linux.sh`](../scripts/llm/build-llama-linux.sh): the same commit, patch and options, Debian bookworm arm64 |
 | Patches | [`scripts/llm/llama-qnx.patch`](../scripts/llm/llama-qnx.patch), 34 added lines, QNX branches only: `PATH_MAX` from `<limits.h>` (`common/download.cpp`), and thread pinning for QNX in ggml (`ggml-cpu.c`: each worker's runmask set with `ThreadCtl`; ggml had no affinity code for QNX and silently did nothing) |

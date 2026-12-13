@@ -12,6 +12,7 @@
 # installed) and linux-rt-tuned.
 #
 #   scripts/linux/build-rt-kernel.sh [branch]      default rpi-6.18.y
+#   The kernel in the results was built from rpi-6.18.y at c9052a63bb0e133439573d6eb78cfa98c36f19bf (6.18.66).
 #
 # Source and objects live in the Docker volume sp2k-kernel (fast; survives
 # reruns). The result is build/rt-kernel/sp2k-rt-kernel.tar.gz, laid out to be

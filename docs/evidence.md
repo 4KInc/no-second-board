@@ -33,8 +33,8 @@ Three statements rest on a measurement whose output was not kept. Each is true t
 
 | Statement | Recorded in | Fix |
 |---|---|---|
-| Reading `vcgencmd` during the window ([comparison.md](comparison.md)) raised QNX's idle worst wake-up from 24-29 us to 50-53 us | commit `1152a06` message | none planned: the harness no longer reads during the window, which is the point of the statement |
-| A non-root process can neither set nor widen its priority subrange (`EPERM`), which is why the sandbox sets it while still root | commit `a44d2a9` message (bench probe on QNX 8.0, Dec 9) | could be kept as a results file by re-running the probe |
+| Reading `vcgencmd` during the window ([comparison.md](comparison.md)) raised QNX's idle worst wake-up from 24-29 us to 50-53 us | a commit message, Dec 6 | none planned: the harness no longer reads during the window, which is the point of the statement |
+| A non-root process can neither set nor widen its priority subrange (`EPERM`), which is why the sandbox sets it while still root | a commit message (bench probe on QNX 8.0, Dec 9) | could be kept as a results file by re-running the probe |
 | The first servo held 90 degrees steadily again after resting for hours ([ai-real-joint.md](ai-real-joint.md)) | bench check, Dec 11 evening: 3 s holds at 40, 75 and 90 degrees | could be recorded with `jointrec` during a hold |
 
 The feedback wire's lost contact (Dec 11, unrecorded) is now backed by a recorded wire pull and an injected-fault campaign under the analyzer (`wirepull-qnx-real-20261213-173248.*`, `faults-qnx-real-20261213-173037.json`). The fault campaign's "sandboxed at every start" is now backed: since E3 the campaign saves the advisor's own sandbox reports in its results file (20 of 20 in `faults-qnx-fake-20261206-223156.json`).

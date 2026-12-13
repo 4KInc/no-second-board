@@ -1,6 +1,6 @@
 # Configuration of every result
 
-Everything a No Second Board result depends on, for both kernels. Timing runs made with the current harness ([`compare-run.sh`](../scripts/target/compare-run.sh), from commit `46a70d0`) also record their own kernel version, boot command line (identifiers redacted), CPU clock, temperature, throttle flags and preflight report in the results file, so a run can be checked against this page. The QNX timing files committed so far were recorded before that harness: they hold the kernel version but not the clock, temperature, throttle word or preflight (see [Which configuration each result used](#which-configuration-each-result-used)).
+Everything a No Second Board result depends on, for both kernels. Timing runs made with the current harness ([`compare-run.sh`](../scripts/target/compare-run.sh), since Dec 6) also record their own kernel version, boot command line (identifiers redacted), CPU clock, temperature, throttle flags and preflight report in the results file, so a run can be checked against this page. The QNX timing files committed so far were recorded before that harness: they hold the kernel version but not the clock, temperature, throttle word or preflight (see [Which configuration each result used](#which-configuration-each-result-used)).
 
 ## Hardware
 
@@ -25,7 +25,7 @@ The board's bootloader (in its own EEPROM, not on the card) differs between the 
 | Item | Setting |
 |---|---|
 | Distribution | Raspberry Pi OS (64-bit, Debian 13 trixie) on a separate card; its stock kernel `6.18.65+rpt-rpi-2712` stays installed beside the RT one |
-| RT kernel | Raspberry Pi's kernel tree, branch `rpi-6.18.y`, commit `c9052a63bb0e133439573d6eb78cfa98c36f19bf`, release `6.18.66-v8-16k-rt+`, built by [`scripts/linux/build-rt-kernel.sh`](../scripts/linux/build-rt-kernel.sh) |
+| RT kernel | Raspberry Pi's kernel tree, branch `rpi-6.18.y`, release `6.18.66-v8-16k-rt+`, built by [`scripts/linux/build-rt-kernel.sh`](../scripts/linux/build-rt-kernel.sh) |
 | Kernel config | `bcm2712_defconfig` (Raspberry Pi's own Pi 5 config) with these changes and no others: |
 | | `CONFIG_PREEMPT_RT=y` (with `CONFIG_EXPERT=y`, its prerequisite) |
 | | `CONFIG_NO_HZ_FULL=y` (stock: `CONFIG_NO_HZ_IDLE=y`) |
@@ -153,13 +153,13 @@ Pi 5, fixed 1500 MHz, fake servo with the real RP1 GPIO output pins, except the 
 | `linux-rt-tuned-load-20261209-010700.json`, `linux-rt-tuned-idle-20261209-011212.json` | same-bootloader comparison, Linux tuned (bootloader 2026-05-26 in the preflight report, `arm_freq=1500`) | 80 / 81 / 70 / 65 | 300 s | clock, temperature, throttle, core-3 interrupts and preflight: yes |
 | `containment-qnx-20261209-064314.json`, `containment-qnx-explainer-20261209-065336.json` | advisor and explainer containment with the priority cap, `qnx-tuned` (checked by hand before, on the same boot; the files do not record it) | 80 / 81 / 70 / 65 | 60 s each | wake-up statistics per window |
 | `staleprobe-qnx-20261209-080747.txt` | why the loop sees degraded cycles: `staleprobe 300` (core 2, FIFO 79, read-only) beside the fake-servo stack, `qnx-tuned`, with the loop's counters before and after and QNX's clock tick (`nsec_inc`) | 80 / 81 / 70 / 65 | 300 s | clock and throttle before and after |
-| `qnx-tuned-load-20261209-153137.json`, `qnx-tuned-idle-20261209-153646.json`, `linux-rt-tuned-load-20261209-161130.json`, `linux-rt-tuned-idle-20261209-161638.json` | the same-bootloader tuned runs again, with the loop's bounded sample read (commit 7aecea6); these are the README's tuned rows; the earlier Dec 9 tuned files above are the before | 80 / 81 / 70 / 65 | 300 s | as the runs they repeat |
+| `qnx-tuned-load-20261209-153137.json`, `qnx-tuned-idle-20261209-153646.json`, `linux-rt-tuned-load-20261209-161130.json`, `linux-rt-tuned-idle-20261209-161638.json` | the same-bootloader tuned runs again, with the loop's bounded sample read (Dec 9); these are the README's tuned rows; the earlier Dec 9 tuned files above are the before | 80 / 81 / 70 / 65 | 300 s | as the runs they repeat |
 | `staleprobe-linux-20261209-163215.txt` | `staleprobe 300` beside the fake-servo stack on `linux-rt-tuned` (stack not armed: the arm step used the QNX path; the loop's counters are in the file) | 80 / 81 / 70 / 65 | 300 s | clock and throttle before and after |
 | `qnx-tuned-soak-20261211-074305.json` | 8-hour soak, memory load only, `qnx-tuned` (display stack off core 3), bootloader 2026/05/26, after the sample-read fix (the README soak) | 80 / 81 / 70 / 65 | 28,800 s | clock, temperature, throttle and preflight: yes |
 | `detect-qnx-real-20261210-230409.log` (+ `.csv`) | the advisor on the real joint, first servo, after the feedback rewiring; the README's "reads high under current" figure | 80 / 81 / 70 / 65 | 1 kHz recording | not applicable; advisor calibrated for the first servo |
 | `detect-qnx-real-20261211-002242.log`, `detect-qnx-real-20261211-003737.log` (+ `.csv`) | hand trials, first servo: `002242` kept but not used (a second advisor was also sending advice), `003737` the README's 9 of 9 | 80 / 81 / 70 / 65 | 1 kHz recording | not applicable; first servo's calibration |
 | `faults-qnx-real-20261211-003217.json`, `faults-qnx-real-20261211-004905.json` + `e2-qnx-real-20261211-004905.vcd.gz` | real-joint fault campaign before the I2C controller fix (the I2C faults cut the outputs) | 80 / 81 / 70 / 65 | per fault | not applicable |
-| `i2c-recover-qnx-real-20261211-163553.log`, `faults-qnx-real-20261211-163553.json` | the I2C bus driver's faults only, with `i2c_recover` starting the driver (commit 9e9a619) | 80 / 81 / 70 / 65 | per fault | not applicable |
+| `i2c-recover-qnx-real-20261211-163553.log`, `faults-qnx-real-20261211-163553.json` | the I2C bus driver's faults only, with `i2c_recover` starting the driver (Dec 11) | 80 / 81 / 70 / 65 | per fault | not applicable |
 | `faults-qnx-real-20261211-163713.json` + `e2-qnx-real-20261211-163713.vcd.gz` | real-joint fault campaign, 80 faults, with `i2c_recover`, recorded by the logic analyzer (D3 the servo pulse); the README table | 80 / 81 / 70 / 65 | per fault | not applicable |
 | `detect-qnx-real-20261211-173507.log` (+ `.csv`) | 600 s with no hand, first servo, hunting (12 false alarms) | 80 / 81 / 70 / 65 | 1 kHz recording | not applicable; first servo's calibration |
 | `detect-qnx-real-20261211-185047.log` (+ `.csv`) | 600 s with no hand, second servo, horn as first fitted | 80 / 81 / 70 / 65 | 1 kHz recording | not applicable; `jointcal` and advisor calibration redone for the second servo |

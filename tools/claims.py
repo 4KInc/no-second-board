@@ -426,7 +426,7 @@ gen0 = next(b for b in load(BENCH) if not b["n_prompt"] and b["n_depth"] == 0)
 claim("README.md", "llama.cpp generation rate", BENCH, f"at {gen0['avg_ts']:.2f} tokens per second of generation")
 
 # --- README: same firmware (2026-05-26), same clock (arm_freq=1500), Dec 9
-# The four tuned rows ran with the loop's bounded sample read (commit 7aecea6); the two stock QNX rows
+# The four tuned rows ran with the loop's bounded sample read (Dec 9); the two stock QNX rows
 # before it. The change comes after the wake-up is measured, so the wake-up columns compare.
 SF = {"qnx idle": "qnx-idle-20261209-062325.json", "qnx-tuned idle": "qnx-tuned-idle-20261209-153646.json",
       "linux-rt-tuned idle": "linux-rt-tuned-idle-20261209-161638.json",
@@ -762,9 +762,9 @@ UNBACKED = [
     ("docs/ai-real-joint.md", "the first servo held 90 degrees steadily again after resting for hours",
      "bench check on Dec 11 evening (3 s holds at 40, 75, 90 degrees), output not kept"),
     ("docs/comparison.md", "reading vcgencmd during the window raised the idle worst wake-up from 24-29 us to 50-53 us",
-     "commit 1152a06 message only; the runs were not kept"),
+     "a Dec 6 commit message only; the runs were not kept"),
     ("README.md", "a non-root process can neither set nor widen the priority subrange (EPERM)",
-     "bench probe on QNX 8.0, Dec 9, recorded in commit a44d2a9's message; its program and output were not kept"),
+     "bench probe on QNX 8.0, Dec 9, recorded in a commit message; its program and output were not kept"),
 ]
 
 
