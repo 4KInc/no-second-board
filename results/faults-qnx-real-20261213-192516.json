@@ -1,0 +1,8 @@
+{
+  "os": "QNX", "kernel": "8.0.0 2026/06/05-16:21:14EDT", "servo": "real", "repeats": 1,
+  "faults": [
+    {"fault": "sensor_implausible", "target": "jointd", "pid": 70942775, "new_pid": 0, "t_fault_ns": 50212535482685, "hold_ms": 500, "ended_by": "SIGUSR2 after the hold (reading restored)", "dead_after_ms": null, "detected_after_ms": 5.523, "rejected_readings": 431, "back_after_ms": 504.5, "recovery_ms": 4.0, "tripped": true, "trip_reason": "angle_implausible", "time_to_safe_ms": 6.532, "loop_restarted": false, "missed": 0, "degraded": 249, "cycles_across": 403, "outputs_after": "safe"}
+  ],
+  "advisor_log": [
+  ]
+}

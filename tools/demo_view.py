@@ -3,6 +3,7 @@
 
     python3 tools/demo_view.py i2c1 2            # crash + freeze the I2C bus driver, 2 rounds
     python3 tools/demo_view.py control_loop 1    # kill the loop itself once
+    python3 tools/demo_view.py sensor_implausible 1   # a lost angle reading (needs slm-start.sh --real --test-hooks)
     python3 tools/demo_view.py detect 3          # hand trials: the AI advisor's alarms and HOLDs, live
     python3 tools/demo_view.py containment 20    # the AI crashed, frozen, run away, probing: 20 s windows
     python3 tools/demo_view.py llm 60            # a language model generating beside the loop: one 60 s window
@@ -39,7 +40,8 @@ C = {k: f"\x1b[{v}m" for k, v in dict(
     rst="0", b="1", dim="2", cyan="38;5;51", teal="38;5;37", green="38;5;46", red="38;5;196",
     mag="38;5;201", yel="38;5;226", grey="38;5;244", white="38;5;255", org="38;5;208").items()}
 
-KIND = {"crash": ("CRASH", "SIGSEGV"), "freeze": ("FREEZE", "SIGSTOP 500 ms, then SIGKILL"), "kill": ("KILL", "SIGKILL")}
+KIND = {"sensor_implausible": ("LOST ANGLE READING", "reading forced to 0 V, about -71 deg, as a feedback wire shorted to ground"),
+        "crash": ("CRASH", "SIGSEGV"), "freeze": ("FREEZE", "SIGSTOP 500 ms, then SIGKILL"), "kill": ("KILL", "SIGKILL")}
 NAME = {"i2c-dwc-rpi5": "I2C BUS DRIVER  i2c-dwc-rpi5", "control_loop": "CONTROL LOOP  control_loop",
         "jointd": "JOINT DRIVER  jointd", "rpi_gpio": "GPIO MANAGER  rpi_gpio", "ai_advisor": "AI ADVISOR  ai_advisor"}
 
@@ -264,6 +266,9 @@ def fault_line(d):
     if d.get("error"):
         log(f"     {C['yel']}! not measured: {d['error']}{C['rst']}")
         return
+    if d.get("detected_after_ms") is not None:
+        log(f"     {C['yel']}{C['b']}■ REJECT {C['rst']} jointd refused the reading: {C['b']}5 in a row{C['rst']}"
+            f" implausible after {C['b']}{d['detected_after_ms']} ms{C['rst']}  {C['grey']}({d.get('rejected_readings')} readings rejected in the hold){C['rst']}")
     if d.get("tripped"):
         log(f"     {C['red']}{C['b']}■ SAFE   {C['rst']} watchdog cut the outputs in {C['b']}{d.get('time_to_safe_ms')} ms{C['rst']}"
             f"  {C['grey']}({d.get('trip_reason')}){C['rst']}")
@@ -623,7 +628,8 @@ def main():
                       "detect": "AI ADVISOR: OBSTRUCTION ON THE REAL JOINT",
                       "containment": "THE AI ATTACKS THE LOOP",
                       "llm": "A LANGUAGE MODEL BESIDE THE LOOP",
-                      "load": "FULL LOAD BESIDE THE LOOP"}.get(only, f"FAULT INJECTION: {only.upper()}")
+                      "load": "FULL LOAD BESIDE THE LOOP",
+                      "sensor_implausible": "FAULT INJECTION: A LOST ANGLE READING"}.get(only, f"FAULT INJECTION: {only.upper()}")
 
     rows = shutil.get_terminal_size((100, 30)).lines
     w("\x1b[2J\x1b[H\x1b[?25l")
@@ -702,7 +708,8 @@ def main():
         if cut and len(cut) == n:
             tts = max(f.get("time_to_safe_ms") or 0 for f in cut)
             end = "OUTPUTS STAY SAFE" if all(f.get("outputs_after") == "safe" for f in cut) else "RE-ARMED"
-            log(f" {C['b']}{C['green']} {n} OF {n} LOOP KILLS CAUGHT  ·  OUTPUTS SAFE WITHIN {tts} ms  ·  {end}{C['rst']}")
+            what = "ANGLE FAULTS" if only == "sensor_implausible" else "LOOP KILLS"
+            log(f" {C['b']}{C['green']} {n} OF {n} {what} CAUGHT  ·  OUTPUTS SAFE WITHIN {tts} ms  ·  {end}{C['rst']}")
         else:
             log(f" {C['b']}{C['green']} {n} FAULTS  ·  {miss} MISSED DEADLINES  ·  OUTPUTS CUT {len(cut)} OF {n}{C['rst']}")
         log(f" {C['teal']}{'═' * 60}{C['rst']}")
