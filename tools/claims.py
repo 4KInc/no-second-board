@@ -11,6 +11,7 @@ UNBACKED with where the number was recorded; they are not checked.
 """
 import json
 import math
+import re
 import statistics
 import sys
 
@@ -69,7 +70,29 @@ TIMING = [IDLE, "qnx-disk-20261206-220516.json", MEM] + LOAD + [ISO] + LLM
 CLAIMS = []
 
 
+def no_semicolons(text):
+    """The README is written without semicolons: "; x" reads ", x" inside brackets and ". X" elsewhere."""
+    out, depth, i = [], 0, 0
+    while i < len(text):
+        ch = text[i]
+        depth += (ch == "(") - (ch == ")")
+        if ch == ";" and i + 2 < len(text) and text[i + 1] == " " and not text[i + 2].isspace():
+            nxt = text[i + 2]
+            if depth > 0:
+                out.append(", " + nxt)
+            else:
+                out.append(". " + (nxt.upper() if nxt.islower() else nxt))
+            depth += (nxt == "(") - (nxt == ")")
+            i += 3
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def claim(doc, what, files, text):
+    if doc == "README.md":
+        text = no_semicolons(text)
     CLAIMS.append((doc, what, files if isinstance(files, list) else [files], text))
 
 
@@ -460,7 +483,7 @@ drm_worst = re.search(r"^\s+(\d+)\s+drm-rpi5/card1-crtc0 prio 140$", tr, re.M).g
 claim("README.md", "trace: drm-rpi5 on core 3", TRACE,
       f"ran on core 3 between the loop being ready and running in {td} of {tw:,} wake-ups")
 claim("README.md", "trace: worst 1%", TRACE,
-      f"of the worst {worst1} wake-ups, {drm_worst} had `drm-rpi5`'s `card1-crtc0` thread (priority 140)")
+      f"Of the worst {worst1} wake-ups, {drm_worst} had `drm-rpi5`'s `card1-crtc0` thread (priority 140)")
 
 TSOAK = "qnx-tuned-soak-20261211-074305.json"
 ts, tt = load(TSOAK), load(TSOAK)["thermal"]
@@ -683,7 +706,7 @@ claim("README.md", "glance: lost angle reading", [E2S_CAP, E2S_RUN],
       if all(x["trip_reason"] == "angle_implausible" for x in fs_) else "(changed)")
 claim("README.md", "table: lost angle reading", [E2S_CAP, E2S_RUN],
       f"| {sum(x['tripped'] for x in fs_)} of {len(fs_)} cut (`angle_implausible`), {_sens} on the analyzer, "
-      f"{sum(x['missed'] for x in fs_)} missed;" if all(x["trip_reason"] == "angle_implausible" for x in fs_) else "(changed)")
+      f"{sum(x['missed'] for x in fs_)} missed." if all(x["trip_reason"] == "angle_implausible" for x in fs_) else "(changed)")
 claim("README.md", "real fault: jointd sensor_implausible", E2S_RUN,
       f"| {len(fs_)} | {sum(x['missed'] for x in fs_)} | {sum(x['tripped'] for x in fs_)} of {len(fs_)} (angle_implausible) "
       f"| {med_max([x['time_to_safe_ms'] for x in fs_])} | {med_max([x['recovery_ms'] for x in fs_])} | 0 |")
