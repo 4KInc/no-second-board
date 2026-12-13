@@ -1,0 +1,71 @@
+os QNX 8.0.0
+servo real
+trials 10
+clean_rounds 2
+# == clean: no hand on the joint, please (2 round(s), about 140 s)
+mark clean_start 9691714882926
+mark clean_end 9791946460185
+# == trials: put a hand in the joint's path when asked, let go when asked
+# -- trial 1 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_1 9799125789315
+#    moving to 140 (hold it back) ...
+mark release_1 9805162505241
+#    let go
+# -- trial 2 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_2 9814321990907
+#    moving to 140 (hold it back) ...
+mark release_2 9820357794519
+#    let go
+# -- trial 3 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_3 9829514352833
+#    moving to 140 (hold it back) ...
+mark release_3 9835551188167
+#    let go
+# -- trial 4 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_4 9844704738981
+#    moving to 140 (hold it back) ...
+mark release_4 9850741174444
+#    let go
+# -- trial 5 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_5 9859897754889
+#    moving to 140 (hold it back) ...
+mark release_5 9865936257611
+#    let go
+# -- trial 6 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_6 9875101746500
+#    moving to 140 (hold it back) ...
+mark release_6 9881138401056
+#    let go
+# -- trial 7 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_7 9890295883981
+#    moving to 140 (hold it back) ...
+mark release_7 9896331517481
+#    let go
+# -- trial 8 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_8 9905485819074
+#    moving to 140 (hold it back) ...
+mark release_8 9911521777241
+#    let go
+# -- trial 9 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_9 9920678781481
+#    moving to 140 (hold it back) ...
+mark release_9 9926714841111
+#    let go
+# -- trial 10 of 10: hand in the path at about 100 deg now; the joint moves in
+mark move_10 9935875203611
+#    moving to 140 (hold it back) ...
+mark release_10 9941911089111
+#    let go
+mark end 9946959280648
+== jointrec
+jointrec: 204771 samples recorded, 11856 skipped between polls
+== advisor
+{"event": "raised", "alarm": "power_lost", "t_ns": 9768840014389, "t_s": 8476.3, "pos_deg": 32.8, "current_ma": 14.2, "expected_ma": 43.3, "z": -0.8, "cell": 11, "global_model": false}
+{"event": "cleared", "alarm": "power_lost", "t_ns": 9769540033093, "t_s": 8477.0, "pos_deg": 29.5, "current_ma": 34.0, "expected_ma": 11.9, "z": 1.1, "cell": 6, "global_model": true}
+{"event": "raised", "alarm": "obstruction", "t_ns": 9923270042704, "t_s": 8630.7, "pos_deg": 141.5, "current_ma": 99.7, "expected_ma": 11.9, "z": 4.5, "cell": 42, "global_model": true}
+{"event": "advice", "sent": "HOLD", "t_ns": 9923270042704, "t_s": 8630.7, "loopd": "ok"}
+{"event": "cleared", "alarm": "obstruction", "t_ns": 9923980008685, "t_s": 8631.5, "pos_deg": 136.9, "current_ma": 23.5, "expected_ma": 19.9, "z": 0.1, "cell": 39, "global_model": false}
+== advise
+{"holds":5,"backoffs":0,"rejected":{"rate":0,"invalid":0,"no_hold":0,"range":0},"episode":false,"anchor_mdeg":0,"last_err":0,"rate_per_s":10,"burst":3,"backoff_max_mdeg":5000}
+== loop
+cycles 4328822  missed 0  degraded 6  outputs ON (none, trips 0, arms 1)  wake max 52 us p99 12 us  work max 14 us  sample age 522 us  sp 90.000 ref 90.000 pos 90.052 deg  6 mA
