@@ -14,6 +14,18 @@ QNX Global Hackathon entry (Robotics & Medical). Not a medical device and not ce
 > - **The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get, which QNX caps at the AI's own (FIFO 20); 15 of its 17 probe attempts refused, the other 2 (its own priority, and moving onto core 3) allowed by design.
 > - **Honest comparison**, same board, bootloader and clock: tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (83 us against QNX's 177 us) and at idle (worst 8 against 27 us); idle p99 is close (4 us on QNX, 5 us on Linux). What Linux cannot do is run the I2C bus driver as a process you can crash and restart.
 
+## See it run
+
+Live runs on the bench, cut from the demo video; each links to the results file of the run it shows.
+
+<table>
+<tr><td width="50%"><img src="docs/media/hand-pen.gif" alt="hand-pen"><br><sub><b>The AI on the real joint.</b> A pen stops the arm; the AI raises the alarm and asks the loop to hold, and the loop takes it. <a href="results/detect-qnx-real-20261212-171711.log">run</a></sub></td><td width="50%"><img src="docs/media/i2c-crash.gif" alt="i2c-crash"><br><sub><b>The I2C bus driver, crashed and frozen</b> while the real arm holds: restarted in milliseconds, outputs never cut, 0 missed. <a href="results/faults-qnx-real-20261212-074118.json">run</a></sub></td></tr>
+<tr><td width="50%"><img src="docs/media/loop-kill.gif" alt="loop-kill"><br><sub><b>The loop itself killed:</b> a separate watchdog cuts the outputs, and a restarted loop never re-arms them by itself. <a href="results/faults-qnx-real-20261212-080623.json">run</a></sub></td><td width="50%"><img src="docs/media/ai-attacks.gif" alt="ai-attacks"><br><sub><b>The AI attacks the loop</b> (sped up, simulated joint): crash, freeze, runaway, 17 forbidden actions; the loop misses nothing. <a href="results/containment-qnx-20261212-174919.json">run</a></sub></td></tr>
+<tr><td width="50%"><img src="docs/media/llm-beside-loop.gif" alt="llm-beside-loop"><br><sub><b>A language model on the same chip</b> (sped up, simulated joint): llama.cpp on cores 0-2, the loop on core 3. <a href="results/qnx-tuned-llm-20261212-192049.json">run</a></sub></td><td width="50%"><img src="docs/media/linux-vs-qnx.gif" alt="linux-vs-qnx"><br><sub><b>The same Pi on tuned PREEMPT_RT Linux</b> (sped up, simulated joint): Linux wins on wake-up times; only QNX restarts a crashed driver. <a href="results/linux-rt-tuned-load-20261212-142210.json">run</a></sub></td></tr>
+</table>
+
+<p align="center"><img src="docs/media/card-swap.gif" alt="card swap" width="420"><br><sub><b>Same Pi, two kernels:</b> the QNX card out, the Linux card in; the same board runs both.</sub></p>
+
 ## Why this needs QNX
 
 Three things the design relies on that the kernel provides, each measured here:
