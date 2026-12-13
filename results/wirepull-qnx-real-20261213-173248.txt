@@ -1,0 +1,4 @@
+capture: 180.0 s, 90,000 loop cycles on the timing pin, longest gap 2.03 ms (period 2 ms)
+outputs on (armed) at 10.940 s, cut at 102.582 s; servo pulses started after the cut: 0; last pulse before it: 9.1 ms earlier
+jointd: 18 rejected stretches while the wire came out (10 out of range, 8 implausible jumps), 1234 readings rejected; out-of-range readings at -71.2 to -70.9 deg
+watchdog: trips 1, last trip angle_implausible; loop: missed 0, degraded 7099 cycles (held, no new input), outputs safe

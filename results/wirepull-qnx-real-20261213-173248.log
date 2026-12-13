@@ -1,0 +1,41 @@
+jointd: /dev/i2c1 PCA9685 0x40 ch0, ADS1115 0x48 AIN0-AIN1, INA219 0x41, 1162791 ns period, SCHED_FIFO 70, hang guard 20 ms
+jointd: angle check: travel 0..180 deg +-10, jumps over 20 deg + 1000 deg/s, 5 in a row trip (5.8 ms)
+jointd: chips configured (attempt 1, bus reconnects 0, last outage 0.0 ms, INA219 ok)
+jointd: angle_implausible: 5 readings in a row rejected (last 86.8 deg, implausible jump); loop asked for safe
+jointd: angle plausible again (77.4 deg); 6 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -71.2 deg, out of range); loop asked for safe
+jointd: angle plausible again (63.2 deg); 21 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -70.9 deg, out of range); loop asked for safe
+jointd: angle plausible again (94.8 deg); 62 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -71.1 deg, out of range); loop asked for safe
+jointd: angle plausible again (90.9 deg); 651 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -71.1 deg, out of range); loop asked for safe
+jointd: angle plausible again (85.2 deg); 719 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -71.0 deg, out of range); loop asked for safe
+jointd: angle plausible again (7.4 deg); 943 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last 46.9 deg, implausible jump); loop asked for safe
+jointd: angle plausible again (29.7 deg); 950 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last 87.1 deg, implausible jump); loop asked for safe
+jointd: angle plausible again (93.3 deg); 1015 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last 89.4 deg, implausible jump); loop asked for safe
+jointd: angle plausible again (88.8 deg); 1023 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -71.0 deg, out of range); loop asked for safe
+jointd: angle plausible again (94.3 deg); 1033 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last 94.3 deg, implausible jump); loop asked for safe
+jointd: angle plausible again (73.4 deg); 1053 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -71.0 deg, out of range); loop asked for safe
+jointd: angle plausible again (92.2 deg); 1070 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -70.9 deg, out of range); loop asked for safe
+jointd: angle plausible again (-0.9 deg); 1146 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last 42.0 deg, implausible jump); loop asked for safe
+jointd: angle plausible again (42.5 deg); 1160 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -71.2 deg, out of range); loop asked for safe
+jointd: angle plausible again (92.2 deg); 1178 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last 93.7 deg, implausible jump); loop asked for safe
+jointd: angle plausible again (28.4 deg); 1192 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last 90.1 deg, implausible jump); loop asked for safe
+jointd: angle plausible again (94.4 deg); 1234 readings rejected so far
+jointd: angle_implausible: 5 readings in a row rejected (last -71.2 deg, out of range); loop asked for safe
+
+control_loop: QNX, core 3, SCHED_FIFO 80, period 2000000 ns, gpio RP1, heartbeat on
+{"cycles":101978,"missed":0,"degraded":7099,"safe_requests":8,"hb_fail":0,"wake_max_us":32,"wake_p99_us":13,"wake_p999_us":16,"work_max_us":11,"run_s":203,"outputs":"safe","last_trip":"angle_implausible","trips":1,"trip_ns":43562202014074,"arms":1,"arm_refused":0,"setpoint_mdeg":90000,"ref_mdeg":94315,"pos_mdeg":94315,"current_ma":5,"sample_age_us":12847576,"pid":{"control_loop":60817465,"jointd":60817462,"watchdog":60813364,"loopd":60817461}}
