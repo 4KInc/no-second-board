@@ -14,7 +14,7 @@ QNX Global Hackathon entry (Robotics & Medical).
 > - **On the real joint, held back by hand: 10 of 10 trials alarmed and held**, and 5 of 5 recording-confirmed onsets caught 17-38 ms after onset (second servo, 9 of 9 on the first). The loop took every `HOLD` it sent. With no hand for ten minutes it raised 1 false alarm (`power_lost`, on a slow move) ([below](#the-ai-on-the-real-joint-qnx-80)).
 > - **A lost angle reading cuts the outputs**: jointd rejects implausible readings and 5 in a row trip. 10 of 10 injected on the real joint cut in 6.393 / 7.213 ms (median / max, analyzer), and a feedback wire pulled by hand on the bench tripped the same way ([below](#a-lost-angle-reading)).
 > - **The AI's sandbox: 0 missed, 0 trips** while it crashes, freezes and spins at the highest priority it can get, which QNX caps at the AI's own (FIFO 20). 15 of its 17 probe attempts refused, the other 2 (its own priority, and moving onto core 3) allowed by design.
-> - **Honest comparison**, same board, bootloader and clock: tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (83 us against QNX's 177 us) and at idle (worst 8 against 27 us). Idle p99 is close (4 us on QNX, 5 us on Linux). What Linux cannot do is run the I2C bus driver as a process you can crash and restart.
+> - **Honest comparison**, same board, bootloader and clock: tuned PREEMPT_RT Linux has the lower worst-case wake-up under full load (83 us against QNX's 177 us) and at idle (worst 8 against 27 us). Idle p99 is close (4 us on QNX, 5 us on Linux). On Linux the I2C bus driver is part of the kernel; a crash or hang in it is a kernel fault, not something the loop can be shielded from.
 
 ## See it run
 
@@ -32,13 +32,25 @@ Live runs on the bench, cut from the [demo video](https://youtu.be/DDnMApylLYU).
 
 Three things the design relies on that the kernel provides, each measured here:
 
-- **A crashed bus driver is a restart, not a kernel fault.** The I2C bus driver that carries the joint's angle and current (`i2c-dwc-rpi5`) is an ordinary process. On the real joint we crashed and froze it 20 times while the arm held: it was restarted each time and the outputs stayed on. In the 60 faults of that campaign that did not cut the outputs, the longest gap between two servo pulses on the logic analyzer was 19.09 ms (pulses are set to 50 Hz): the servo never lost its signal ([below](#fault-campaign-on-the-real-joint-qnx-80)). On Linux the same driver is a kernel module. There is no process to restart.
+- **A crashed bus driver is a restart, not a kernel fault.** The I2C bus driver that carries the joint's angle and current (`i2c-dwc-rpi5`) is an ordinary process. On the real joint we crashed and froze it 20 times while the arm held: it was restarted each time and the outputs stayed on. In the 60 faults of that campaign that did not cut the outputs, the longest gap between two servo pulses on the logic analyzer was 19.09 ms (pulses are set to 50 Hz): the servo never lost its signal ([below](#fault-campaign-on-the-real-joint-qnx-80)). On Linux this driver is part of the kernel; a crash or hang in it is a kernel fault, not something the loop can be shielded from.
 - **The AI cannot borrow priority through a server.** loopd serves each request at the client's priority: the kernel trace shows loopd's thread at 20 while serving the advisor (its own priority) and at 50 for a priority-50 client ([`results/pi-trace-qnx-20261206-142443.md`](results/pi-trace-qnx-20261206-142443.md)).
 - **Registering a service name is an ability.** The sandboxed AI's attempt to register a new service name is refused on QNX (`EINVAL`). On Linux the same sandbox accepted it ([below](#the-ais-sandbox-on-both-kernels)).
 
 <p align="center"><img src="docs/media/qnx-vs-linux-driver.jpg" alt="" width="640"><br><sub>The same driver on the two kernels. On QNX it is a process the loop survives losing, on Linux it is part of the kernel.</sub></p>
 
 Tuned Linux has the better wake-up times on this board. See [below](#same-pi-two-kernels-qnx-vs-preempt_rt).
+
+## QNX features used
+
+- **Our own SLM instance** supervises every component, including the BSP's I2C bus driver, and restarts whatever dies: [`scripts/target/sp2k-slm.xml`](scripts/target/sp2k-slm.xml).
+- **A resource manager:** loopd serves `/dev/loop/*`, the AI's only door to the loop: [`src/loopd_qnx.c`](src/loopd_qnx.c).
+- **Message passing, served at the client's priority:** the kernel trace shows loopd's thread at the priority of the client it serves: [`results/pi-trace-qnx-20261206-142443.md`](results/pi-trace-qnx-20261206-142443.md).
+- **procmgr abilities, denied and locked,** including a `PROCMGR_AID_PRIORITY` subrange that caps the AI at its own priority: [`src/os_qnx.c`](src/os_qnx.c#L280-L316).
+- **A `SCHED_SPORADIC` budget** for the AI's CPU time: [`src/os_qnx.c`](src/os_qnx.c#L252-L270).
+- **Runmasks** place each component on its core with `ThreadCtl`: [`src/os_qnx.c`](src/os_qnx.c#L150-L160).
+- **Pulses:** the loop's 500 Hz tick is a timer pulse, and events between processes are pulses: [`src/os_qnx.c`](src/os_qnx.c#L30-L50).
+- **tracelogger:** the kernel trace that found the display driver on the loop's core: [`results/wake-trace-qnx-20261208-233531.md`](results/wake-trace-qnx-20261208-233531.md).
+- **llama.cpp built with the SDP's compiler**, with two build options and a 34-line patch: [docs/llm.md](docs/llm.md).
 
 ## The problem
 
@@ -279,5 +291,7 @@ Each writes a file to `~/ul/results/` (`scripts/fetch-results.sh` copies them ba
 | Angle check against the recorded runs | `python3 tools/angle_replay.py` |
 | The wire pull | `cd tools && python3 wirepull.py ../results/wirepull-<...>.vcd.gz ../results/wirepull-<...>.log` |
 | Every figure, with its file | `python3 tools/claims.py --map` ([docs/evidence.md](docs/evidence.md)) |
+
+Without a Pi: `make test-host` and every table command above run on the committed `results/` files.
 
 The exact configuration behind every result (kernels, clocks, priorities, the advisor's sandbox, which run used which settings) is in [`docs/configuration.md`](docs/configuration.md). The bench wiring, pin by pin with diagrams (header, breadboard, servo power, analyzer channels, I2C addresses), is in [`docs/wiring.md`](docs/wiring.md).
