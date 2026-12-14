@@ -4,6 +4,8 @@
 
 QNX Global Hackathon entry (Robotics & Medical).
 
+**Demo video (2:59, every run live on the Pi):** https://youtu.be/I7LKRMTHXAI
+
 > **Results at a glance** (QNX 8.0, Raspberry Pi 5, fake servo unless marked real joint, every figure from a file in [`results/`](results/))
 > - **8 hours under memory load: 0 missed deadlines in 14,400,127 cycles** of the 500 Hz loop.
 > - **80 injected faults** (I2C bus driver, GPIO manager, joint driver, AI advisor, the loop itself): **0 missed deadlines in the 70 the loop survived**. The same on the [real joint](#fault-campaign-on-the-real-joint-qnx-80), where a crashed or frozen I2C bus driver is restarted without cutting the outputs.
@@ -16,7 +18,7 @@ QNX Global Hackathon entry (Robotics & Medical).
 
 ## See it run
 
-Live runs on the bench, cut from the demo video. Each links to the results file of the run it shows.
+Live runs on the bench, cut from the [demo video](https://youtu.be/I7LKRMTHXAI). Each links to the results file of the run it shows.
 
 <table>
 <tr><td width="50%"><img src="docs/media/hand-pen.gif" alt="hand-pen"><br><sub><b>The AI on the real joint.</b> A pen stops the arm. The AI raises the alarm and asks the loop to hold, and the loop takes it. <a href="results/detect-qnx-real-20261212-171711.log">run</a></sub></td><td width="50%"><img src="docs/media/i2c-crash.gif" alt="i2c-crash"><br><sub><b>The I2C bus driver, crashed and frozen</b> while the real arm holds: restarted in milliseconds, outputs never cut, 0 missed. <a href="results/faults-qnx-real-20261212-074118.json">run</a></sub></td></tr>
